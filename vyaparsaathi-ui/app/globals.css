@@ -230,3 +230,54 @@ textarea:focus-visible { box-shadow: none; }
   animation: shimmer 1.3s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* Map loading screen: a little city with roads and a radar sweep. */
+.map-loader { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.map-loader-roads {
+  background-image:
+    linear-gradient(transparent 46%, color-mix(in srgb, var(--surface) 85%, transparent) 46% 54%, transparent 54%),
+    linear-gradient(90deg, transparent 46%, color-mix(in srgb, var(--surface) 85%, transparent) 46% 54%, transparent 54%),
+    linear-gradient(color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px);
+  background-size: 140px 140px, 140px 140px, 28px 28px, 28px 28px;
+  animation: map-drift 14s linear infinite;
+}
+.map-loader-radar { border-radius: 9999px; background: conic-gradient(from 0deg, color-mix(in srgb, var(--accent) 28%, transparent), transparent 22%); animation: map-radar 2.6s linear infinite; }
+@keyframes map-drift { to { background-position: 140px 140px, 140px 140px, 28px 28px, 28px 28px; } }
+@keyframes map-radar { to { transform: translate(-50%, -50%) rotate(360deg); } }
+
+/* Map pins: emoji in a coloured teardrop that pops in and lifts on hover. */
+.vs-pin { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c, #15803d); border: 2px solid #fff; box-shadow: 0 3px 8px rgb(0 0 0 / .25); animation: pin-pop .35s cubic-bezier(.34,1.56,.64,1) both; transition: transform .15s; cursor: pointer; }
+.vs-pin > span { transform: rotate(45deg); font-size: 15px; line-height: 1; }
+.vs-pin:hover { transform: rotate(-45deg) scale(1.25); }
+.vs-pin.big { width: 40px; height: 40px; }
+.vs-pin.big > span { font-size: 19px; }
+.vs-pin.selected { box-shadow: 0 0 0 5px rgb(20 32 25 / .35), 0 4px 10px rgb(0 0 0 / .3); animation: pin-bounce 1s ease-in-out infinite; }
+@keyframes pin-pop { from { transform: rotate(-45deg) scale(0); } to { transform: rotate(-45deg) scale(1); } }
+@keyframes pin-bounce { 0%,100% { transform: rotate(-45deg) translate(0,0); } 50% { transform: rotate(-45deg) translate(4px,-4px); } }
+
+/* Place card popup. */
+.vs-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 18px; }
+.vs-popup .leaflet-popup-content { margin: 0; width: 230px !important; font-family: inherit; }
+.vs-card-banner { position: relative; height: 92px; display: grid; place-items: center; background: radial-gradient(circle at 30% 20%, rgb(255 255 255 / .45), transparent 45%), linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 55%, #000)); overflow: hidden; }
+.vs-card-banner .big-emoji { font-size: 46px; animation: card-wobble 2.4s ease-in-out infinite; filter: drop-shadow(0 4px 6px rgb(0 0 0 / .25)); }
+.vs-card-banner .mini { position: absolute; font-size: 18px; opacity: .55; animation: card-float 3s ease-in-out infinite; }
+.vs-card-body { padding: 10px 12px 12px; }
+.vs-card-body h4 { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.2; }
+.vs-card-chip { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: var(--c); }
+.vs-card-body p { margin: 6px 0 0 !important; font-size: 12px; color: #475569; }
+.vs-card-actions { display: flex; gap: 6px; margin-top: 10px; }
+.vs-card-actions a { flex: 1; text-align: center; padding: 6px 4px; border-radius: 10px; font-size: 12px; font-weight: 700; text-decoration: none; background: #f1f5f9; color: #0f172a !important; transition: transform .15s, background .15s; }
+.vs-card-actions a:first-child { background: var(--c); color: #fff !important; }
+.vs-card-actions a:hover { transform: translateY(-2px); }
+@keyframes card-wobble { 0%,100% { transform: rotate(-6deg) scale(1); } 50% { transform: rotate(6deg) scale(1.08); } }
+@keyframes card-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .map-loader-roads, .map-loader-radar, .vs-pin, .vs-pin.selected, .vs-card-banner .big-emoji, .vs-card-banner .mini { animation: none; }
+}
+
+/* Scrollable chip rows: scroll by swipe, no visible bar. */
+.no-scrollbar { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+/* The phone top bar stays readable when the page scrolls under it. */
+.header-solid { background-color: var(--surface) !important; box-shadow: 0 6px 18px -14px rgb(16 38 26 / .5); }

@@ -7,6 +7,8 @@ import type { City } from "@/lib/types";
 export const runtime = "nodejs";
 
 const MAX_LIMIT = 3000;
+/** City totals never change between snapshots: count once per city and filter. */
+const totals = new Map<string, Promise<number>>();
 
 /**
  * GET /api/places?city=Pune&filter=group:food&bbox=south,west,north,east&limit=2500
@@ -30,7 +32,14 @@ export async function GET(request: NextRequest) {
     ...(tags ? { category: { in: tags } } : {}),
     ...(hasBox ? { lat: { gte: box[0], lte: box[2] }, lng: { gte: box[1], lte: box[3] } } : {}),
   };
-  const [places, inView, cityTotal] = await Promise.all([
+  const totalKey = `${city}|${filter}`;
+  if (!totals.has(totalKey)) {
+    totals.set(totalKey, prisma.place.count({ where: { city, ...(tags ? { category: { in: tags } } : {}) } }).catch((error) => {
+      totals.delete(totalKey);
+      throw error;
+    }));
+  }
+  const [places, cityTotal] = await Promise.all([
     prisma.place.findMany({
       where,
       select: { id: true, name: true, category: true, lat: true, lng: true, openingHours: true, cuisine: true, sourceUrl: true },
@@ -38,11 +47,12 @@ export async function GET(request: NextRequest) {
       // OSM ids are spread across the city, so a capped sample still covers the whole view.
       orderBy: { id: "asc" },
     }),
-    prisma.place.count({ where }),
-    prisma.place.count({ where: { city, ...(tags ? { category: { in: tags } } : {}) } }),
+    totals.get(totalKey)!,
   ]);
+  // Only count the view when the list was cut off; otherwise the list is the whole view.
+  const inView = places.length < limit ? places.length : await prisma.place.count({ where });
   return NextResponse.json(
     { places, inView, cityTotal, shown: places.length, license: "ODbL-1.0 · © OpenStreetMap contributors" },
-    { headers: { "Cache-Control": "public, max-age=120" } },
+    { headers: { "Cache-Control": "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400" } },
   );
 }

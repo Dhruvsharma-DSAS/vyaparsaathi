@@ -277,3 +277,41 @@ def test_explicit_huggingface_model_used_alone(monkeypatch):
     result = asyncio.run(agent.process_chat_message(agent.VyaparState(user_profile={"language": "English"}), "hi", [], "hf:zai-org/GLM-5.3"))
     assert result["response_text"] == "From GLM" and result["provider"] == "hf:zai-org/GLM-5.3"
     assert calls == ["zai-org/GLM-5.3"] and groq.calls == 0
+
+
+def test_huggingface_empty_answer_falls_back_to_default_provider(monkeypatch):
+    """A thinking model can spend its whole budget thinking and return no answer: Gemini/Groq answer instead."""
+    from app.hf import client as hf_client
+
+    monkeypatch.setenv("HF_TOKEN", "hf_placeholder")
+    groq = FakeProvider("groq", reply='{"reply": "From Groq", "profile_updates": {}}')
+    monkeypatch.setattr(agent, "providers", [groq])
+
+    def empty_chat(messages, choice, tools=None, max_tokens=700):
+        return SimpleNamespace(choices=[SimpleNamespace(finish_reason="length", message=SimpleNamespace(content=None))])
+
+    monkeypatch.setattr(hf_client, "chat", empty_chat)
+    result = asyncio.run(agent.process_chat_message(agent.VyaparState(user_profile={"language": "English"}), "hi", [], "hf:deepseek-ai/DeepSeek-V4.1-Flash"))
+    assert result["response_text"] == "From Groq" and result["provider"] == "groq"
+
+
+def test_huggingface_thinking_is_hidden():
+    from app.hf import client as hf_client
+
+    assert hf_client.message_text(SimpleNamespace(content="<think>plan the answer</think>\nNamaste!")) == "Namaste!"
+    assert hf_client.message_text(SimpleNamespace(content="<think>never closed")) == ""
+
+
+def test_huggingface_stream_skips_thinking(monkeypatch):
+    from app.hf import client as hf_client
+    from app.hf.config import ModelChoice
+
+    pieces = ["<think>let me", " think</think>Nam", "aste"]
+
+    class FakeClient:
+        def chat_completion(self, *args, **kwargs):
+            for piece in pieces:
+                yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=piece))])
+
+    monkeypatch.setattr(hf_client, "_client", lambda choice, timeout=None: FakeClient())
+    assert "".join(hf_client.chat_stream([], ModelChoice("m", "auto"))) == "Namaste"

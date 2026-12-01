@@ -129,7 +129,9 @@ async def _agent_answer(message: str, language: str, sources: list[dict], user_i
     reply = response.choices[0].message
     calls = getattr(reply, "tool_calls", None) or []
     if not calls:
-        content = reply.content or ""
+        content = client.message_text(reply)
+        if not content:
+            raise ValueError(f"empty answer from {choice.model}")
         for start in range(0, len(content), 24):
             yield content[start:start + 24]
         return
@@ -233,7 +235,18 @@ async def stream_chat(
                 yield {"type": "delta", "text": piece}
     except Exception as error:  # noqa: BLE001
         problem = classify(error)
-        print(f"chat stream failed ({route}): {problem.code} ({type(error).__name__})")
+        print(f"chat stream failed ({route}): {problem.code} ({type(error).__name__}: {str(error).splitlines()[0][:160] if str(error) else ''})")
+        # A Hugging Face model failed before answering: let Gemini/Groq answer instead.
+        if not pieces and (use_agent or choice.startswith("hf:")) and agent.providers:
+            try:
+                async for piece in _stream_default_provider(ANSWER_PROMPT.format(
+                    language=language, records=_records_text(sources), message=message[:600],
+                    tool_results=json.dumps(tool_result, ensure_ascii=False) if tool_result else "none",
+                )):
+                    pieces.append(piece)
+                    yield {"type": "delta", "text": piece}
+            except Exception as second:  # noqa: BLE001
+                print(f"default providers also failed: {type(second).__name__}")
         if not pieces:
             fallback = _fallback_answer(sources, tool_result)
             pieces.append(fallback)

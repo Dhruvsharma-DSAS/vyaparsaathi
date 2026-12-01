@@ -22,13 +22,13 @@ async function fromDatabase(city: City): Promise<MapPayload | null> {
     },
   });
   if (!row) return null;
-  const [wards, density, stations, placeCategories] = await Promise.all([
+  const [wards, density, stations, placeCategories, snapshot] = await Promise.all([
     prisma.ward.findMany({ where: { city }, include: { stats: true }, orderBy: { id: "asc" } }),
     prisma.densityCell.findMany({ where: { city }, select: { lat: true, lng: true, count: true, landmarkName: true, categories: true } }),
     prisma.rushStation.findMany({ where: { city }, orderBy: { name: "asc" } }),
     prisma.place.groupBy({ by: ["category"], where: { city }, _count: { _all: true }, orderBy: { _count: { category: "desc" } } }),
+    prisma.place.findFirst({ where: { city }, select: { retrievedAt: true }, orderBy: { retrievedAt: "desc" } }),
   ]);
-  const snapshot = await prisma.place.findFirst({ where: { city }, select: { retrievedAt: true }, orderBy: { retrievedAt: "desc" } });
   return {
     city,
     center: [row.centerLat, row.centerLng],
@@ -99,7 +99,11 @@ function fromSeed(city: City): MapPayload | null {
   };
 }
 
-export async function getCityMap(city: City): Promise<MapPayload | null> {
+/** The map data is a fixed snapshot, so each city is built once per server and reused for an hour. */
+const CACHE_MS = 60 * 60 * 1000;
+const cache = new Map<City, { at: number; payload: Promise<MapPayload | null> }>();
+
+async function load(city: City): Promise<MapPayload | null> {
   try {
     const fromDb = await fromDatabase(city);
     if (fromDb) return fromDb;
@@ -107,4 +111,15 @@ export async function getCityMap(city: City): Promise<MapPayload | null> {
     console.warn("Map database unavailable, serving seed data:", (error as Error).message);
   }
   return fromSeed(city);
+}
+
+export async function getCityMap(city: City): Promise<MapPayload | null> {
+  const hit = cache.get(city);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.payload;
+  // Share one in-flight load between requests that arrive together.
+  const payload = load(city);
+  cache.set(city, { at: Date.now(), payload });
+  const result = await payload;
+  if (!result || result.source !== "database") cache.delete(city); // retry the database next time
+  return result;
 }

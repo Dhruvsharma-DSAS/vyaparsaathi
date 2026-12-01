@@ -13,5 +13,5 @@ export async function GET(request: NextRequest) {
   }
   const payload = await getCityMap(city as City);
   if (!payload) return NextResponse.json({ error: "No map data for this city" }, { status: 404 });
-  return NextResponse.json(payload, { headers: { "Cache-Control": "public, max-age=300" } });
+  return NextResponse.json(payload, { headers: { "Cache-Control": "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400" } });
 }

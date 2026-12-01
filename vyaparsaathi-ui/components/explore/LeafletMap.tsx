@@ -2,10 +2,10 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MapLayerId } from "@/lib/config";
 import { gapColours } from "@/lib/map/gap";
-import { categoryLabel, colourFor } from "@/lib/map/groups";
+import { categoryLabel, colourFor, emojiFor } from "@/lib/map/groups";
 import type { MapPayload, MapPlace } from "@/lib/map/types";
 
 type Props = {
@@ -26,13 +26,52 @@ type Props = {
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 const hour = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const drawOrder: MapLayerId[] = ["wards", "density", "places", "stations", "areas"];
+/** Zoomed in this far (and with few enough places), places show as emoji pins instead of dots. */
+const PIN_ZOOM = 15;
+const PIN_LIMIT = 400;
+
+function pinIcon(emoji: string, colour: string, extra = "") {
+  return L.divIcon({
+    className: "",
+    html: `<span class="vs-pin ${extra}" style="--c:${colour}"><span>${emoji}</span></span>`,
+    iconSize: extra.includes("big") ? [40, 40] : [30, 30],
+    iconAnchor: extra.includes("big") ? [20, 40] : [15, 30],
+    popupAnchor: [0, extra.includes("big") ? -36 : -28],
+  });
+}
+
+/** A place card for the popup: a bright illustrated banner, the details, and links to see real photos. */
+function placeCard(options: { title: string; category: string; colour: string; emoji: string; lines: string[]; photos: string; osm?: string; directions: string }) {
+  const { title, category, colour, emoji, lines, photos, osm, directions } = options;
+  return `<div style="--c:${colour}">
+    <div class="vs-card-banner">
+      <span class="mini" style="left:14px;top:12px">${emoji}</span>
+      <span class="mini" style="right:16px;bottom:10px;animation-delay:1s">✨</span>
+      <span class="big-emoji">${emoji}</span>
+    </div>
+    <div class="vs-card-body">
+      <h4>${escapeHtml(title)}</h4>
+      <span class="vs-card-chip">${escapeHtml(category)}</span>
+      ${lines.filter(Boolean).map((line) => `<p>${line}</p>`).join("")}
+      <div class="vs-card-actions">
+        <a href="${escapeHtml(photos)}" target="_blank" rel="noopener noreferrer">📷 Photos</a>
+        <a href="${escapeHtml(directions)}" target="_blank" rel="noopener noreferrer">🧭 Go</a>
+        ${osm ? `<a href="${escapeHtml(osm)}" target="_blank" rel="noopener noreferrer">🗺️ OSM</a>` : ""}
+      </div>
+    </div>
+  </div>`;
+}
+
+const googleSearch = (query: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+const googleDirections = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
 /** Plain Leaflet on OpenStreetMap tiles. Each layer is redrawn from the Prisma-backed payload. */
 export default function LeafletMap({ data, layers, places, selected, onSelect, labels, onViewChange, focus, you }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const groupsRef = useRef<Record<MapLayerId, L.LayerGroup> | null>(null);
-  const markersRef = useRef<Map<string, L.CircleMarker>>(new Map());
+  const markersRef = useRef<Map<string, { marker: L.Marker; colour: string; big: boolean }>>(new Map());
+  const [zoom, setZoom] = useState(12);
   const fittedCity = useRef<string | null>(null);
   const viewChange = useRef(onViewChange);
   useEffect(() => { viewChange.current = onViewChange; }, [onViewChange]);
@@ -55,6 +94,7 @@ export default function LeafletMap({ data, layers, places, selected, onSelect, l
       }, 250);
     };
     map.on("moveend", report);
+    map.on("zoomend", () => setZoom(map.getZoom()));
     groupsRef.current = { wards: L.layerGroup(), density: L.layerGroup(), places: L.layerGroup(), stations: L.layerGroup(), areas: L.layerGroup() };
     return () => {
       window.clearTimeout(timer);
@@ -96,24 +136,26 @@ export default function LeafletMap({ data, layers, places, selected, onSelect, l
     });
 
     data.stations.forEach((station) => {
-      L.circleMarker([station.lat, station.lng], { radius: 9, color: "#fff", weight: 2, fillColor: "#0f5e57", fillOpacity: 0.95 })
+      L.marker([station.lat, station.lng], { icon: pinIcon("🚉", "#0f5e57") })
         .bindTooltip(`${escapeHtml(station.name)} · peak ${hour(station.peakHour)} (${station.peakValue}/100)`, { direction: "top" })
         .addTo(groups.stations);
     });
 
     data.areas.forEach((area) => {
       const sample = area.samples[0];
-      const marker = L.circleMarker([area.lat, area.lng], {
-        radius: sample ? 13 : 9, color: "#fff", weight: 2, fillColor: gapColours[sample?.label ?? "none"], fillOpacity: 0.95,
-      })
-        .bindTooltip(area.name, { direction: "top", offset: [0, -10] })
-        .bindPopup(`<strong>${escapeHtml(area.name)}</strong><br/>${escapeHtml(sample ? `${labels.sample}: ${sample.label}` : labels.noSample)}`)
+      const colour = gapColours[sample?.label ?? "none"];
+      const marker = L.marker([area.lat, area.lng], { icon: pinIcon("🏪", colour, sample ? "big" : ""), zIndexOffset: 500 })
+        .bindTooltip(area.name, { direction: "top", offset: [0, -34] })
+        .bindPopup(placeCard({
+          title: area.name, category: sample ? `${labels.sample}: ${sample.label}` : labels.noSample, colour, emoji: "🏪",
+          lines: [], photos: googleSearch(`${area.name}, ${data.city}`), directions: googleDirections(area.lat, area.lng),
+        }), { className: "vs-popup", maxWidth: 240 })
         .on("click", () => onSelect(area.name))
         .addTo(groups.areas);
-      markersRef.current.set(area.name, marker);
+      markersRef.current.set(area.name, { marker, colour, big: Boolean(sample) });
     });
     data.supplyMarkets.forEach((market) => {
-      L.circleMarker([market.lat, market.lng], { radius: 8, color: "#142019", weight: 2, fillColor: "#4ade80", fillOpacity: 1, dashArray: "3 3" })
+      L.marker([market.lat, market.lng], { icon: pinIcon("🧺", "#16a34a") })
         .bindTooltip(`${labels.supply}: ${escapeHtml(market.name)}`, { direction: "top" })
         .addTo(groups.areas);
     });
@@ -127,25 +169,34 @@ export default function LeafletMap({ data, layers, places, selected, onSelect, l
     }
   }, [data, labels, onSelect]);
 
+  const usePins = zoom >= PIN_ZOOM && places.length <= PIN_LIMIT;
   useEffect(() => {
     const group = groupsRef.current?.places;
     if (!group) return;
     group.clearLayers();
     places.forEach((place) => {
-      const details = [
-        `<strong>${escapeHtml(place.name || categoryLabel(place.category))}</strong>`,
-        escapeHtml(categoryLabel(place.category)),
-        place.cuisine ? `Cuisine: ${escapeHtml(place.cuisine.replaceAll(";", ", "))}` : "",
-        place.openingHours ? `Hours: ${escapeHtml(place.openingHours)}` : "",
-        place.sourceUrl?.startsWith("https://www.openstreetmap.org/")
-          ? `<a href="${escapeHtml(place.sourceUrl)}" target="_blank" rel="noopener noreferrer">View on OpenStreetMap</a>` : "",
-      ].filter(Boolean).join("<br/>");
-      L.circleMarker([place.lat, place.lng], { radius: 4.5, color: "#fff", weight: 1, fillColor: colourFor(place.category), fillOpacity: 0.92 })
-        .bindTooltip(escapeHtml(place.name || categoryLabel(place.category)))
-        .bindPopup(details)
+      const colour = colourFor(place.category);
+      const emoji = emojiFor(place.category);
+      const title = place.name || categoryLabel(place.category);
+      const card = placeCard({
+        title, category: categoryLabel(place.category), colour, emoji,
+        lines: [
+          place.cuisine ? `🍴 ${escapeHtml(place.cuisine.replaceAll(";", ", "))}` : "",
+          place.openingHours ? `🕒 ${escapeHtml(place.openingHours)}` : "",
+        ],
+        photos: googleSearch(place.name ? `${place.name}, ${data.city}` : `${place.lat},${place.lng}`),
+        directions: googleDirections(place.lat, place.lng),
+        osm: place.sourceUrl?.startsWith("https://www.openstreetmap.org/") ? place.sourceUrl : undefined,
+      });
+      const marker = usePins
+        ? L.marker([place.lat, place.lng], { icon: pinIcon(emoji, colour) })
+        : L.circleMarker([place.lat, place.lng], { radius: 5, color: "#fff", weight: 1.5, fillColor: colour, fillOpacity: 0.95 });
+      marker
+        .bindTooltip(`${emoji} ${escapeHtml(title)}`)
+        .bindPopup(card, { className: "vs-popup", maxWidth: 240 })
         .addTo(group);
     });
-  }, [places]);
+  }, [places, usePins, data.city]);
 
   // Show or hide each group; re-adding in draw order keeps pins above polygons.
   useEffect(() => {
@@ -173,8 +224,8 @@ export default function LeafletMap({ data, layers, places, selected, onSelect, l
   }, [you, data]);
 
   useEffect(() => {
-    markersRef.current.forEach((marker, name) => marker.setStyle({ weight: name === selected ? 5 : 2, color: name === selected ? "#142019" : "#fff" }));
-    if (selected) markersRef.current.get(selected)?.openPopup();
+    markersRef.current.forEach(({ marker, colour, big }, name) => marker.setIcon(pinIcon("🏪", colour, `${big ? "big" : ""} ${name === selected ? "selected" : ""}`)));
+    if (selected) markersRef.current.get(selected)?.marker.openPopup();
   }, [selected, data]);
 
   return <div ref={containerRef} className="h-[420px] w-full overflow-hidden rounded-2xl" aria-label="Area map" role="region" />;

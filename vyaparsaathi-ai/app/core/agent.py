@@ -146,7 +146,19 @@ async def _invoke_huggingface(model: str, template: str, variables: dict) -> str
     prompt = template.format(**variables)
     choice = hf_config.parse_choice(model, hf_config.chat_model().provider)
     response = await asyncio.to_thread(hf_client.chat, [{"role": "user", "content": prompt}], choice)
-    return (response.choices[0].message.content or "").strip()
+    choices = getattr(response, "choices", None) or []
+    text = hf_client.message_text(choices[0].message) if choices else ""
+    if not text:
+        reason = getattr(choices[0], "finish_reason", None) if choices else None
+        raise ValueError(f"empty answer from {choice.model} (finish_reason={reason})")
+    return text
+
+
+def _describe(error: Exception) -> str:
+    """Error type, HTTP status and a short message for the server log (no secrets: provider errors never echo the token)."""
+    from app.hf.errors import _status_of
+
+    return f"{type(error).__name__} status={_status_of(error)} {str(error).splitlines()[0][:160] if str(error) else ''}"
 
 
 def _hf_status(error: Exception) -> int:
@@ -159,18 +171,17 @@ async def invoke_with_fallback(role, template, variables, choice="auto", parse=N
     from app.hf import config as hf_config
 
     choice = choice or "auto"
-    # An explicit Hugging Face model: use it and nothing else.
+    statuses = []
+    # An explicit Hugging Face model: try it first. If it fails, the default providers answer instead
+    # (the reply says which provider answered), so the user is never left with an error.
     if choice.startswith("hf:"):
         try:
             text = await _invoke_huggingface(choice[3:], template, variables)
-            if not text:
-                raise ValueError("Empty provider response")
             return (parse(text) if parse else text), choice
         except Exception as error:  # noqa: BLE001
-            logger.warning("huggingface %s failed (%s)", role, type(error).__name__)
-            raise ProviderUnavailable(_hf_status(error)) from error
-
-    statuses = []
+            statuses.append(_hf_status(error))
+            logger.warning("huggingface %s failed for %s: %s; using the default providers", role, choice[3:], _describe(error))
+        choice = "auto"
     # Auto with CHAT_PROVIDER=huggingface: try the default Hugging Face chat model first.
     if choice == "auto" and hf_config.chat_provider() == "huggingface":
         model = hf_config.chat_model().model
@@ -180,7 +191,7 @@ async def invoke_with_fallback(role, template, variables, choice="auto", parse=N
                 return (parse(text) if parse else text), f"hf:{model}"
         except Exception as error:  # noqa: BLE001
             statuses.append(_hf_status(error))
-            logger.warning("huggingface %s failed (%s); trying the default providers", role, type(error).__name__)
+            logger.warning("huggingface %s failed for %s: %s; trying the default providers", role, model, _describe(error))
 
     candidates = [provider for provider in providers if choice in ("auto", provider.name)]
     for provider in candidates:

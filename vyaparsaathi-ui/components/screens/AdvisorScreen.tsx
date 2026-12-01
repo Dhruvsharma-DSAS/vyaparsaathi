@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import SpeechRecognition, { useSpeechRecognition } from "react-speech-recognition";
 import { Icon, ProgressBar } from "@/components/ui";
 import { nowTime } from "@/lib/format";
+import { ModelPicker } from "./ModelPicker";
 import { speechLanguage } from "@/lib/i18n";
 import type { ChatAction, ChatMessage, ChatProvider, City, NearbySummary } from "@/lib/types";
 import { useApp } from "@/state/AppProvider";
@@ -173,42 +174,42 @@ export function AdvisorScreen() {
   const lastFailedIndex = messages.length - 1;
 
   return (
-    <div className="flex min-h-[calc(100vh-11rem)] flex-col">
-      <div className="mb-4 flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-sm">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-accent-ink"><Icon name="support_agent" filled /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex justify-between text-xs font-semibold text-muted">
-            <span>{t.profile}</span><span>{progress.percent}%</span>
+    <div className="flex min-h-[calc(100dvh-13.5rem)] flex-col lg:min-h-[calc(100dvh-6rem)]">
+      <div className="mb-4 space-y-3 rounded-3xl border border-line bg-surface p-3 shadow-sm">
+        <div className="flex items-center gap-3">
+          <motion.span
+            whileHover={{ rotate: [0, -12, 12, -6, 0] }}
+            transition={{ duration: 0.5 }}
+            className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent text-accent-ink"
+          >
+            <span className="absolute inset-0 animate-ping rounded-2xl bg-accent/30 [animation-duration:2.4s]" aria-hidden="true" />
+            <Icon name="support_agent" filled />
+          </motion.span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-muted">
+              <span className="min-w-0">{t.profile}</span>
+              <span className="shrink-0 tabular-nums text-sm font-black text-accent">{progress.percent}%</span>
+            </div>
+            <div className="mt-1.5"><ProgressBar percent={progress.percent} label={t.profile} /></div>
           </div>
-          <div className="mt-1.5"><ProgressBar percent={progress.percent} label={t.profile} /></div>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.9, rotate: -8 }}
+            onClick={() => { newChat(); setDraft(""); resetTranscript(); inputRef.current?.focus(); }}
+            disabled={loading || translating || messages.length <= 1}
+            aria-label={x.newChat}
+            title={x.newChat}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-line text-accent transition hover:bg-accent-soft disabled:opacity-40"
+          ><Icon name="add_comment" /></motion.button>
         </div>
-        <select
-          aria-label={MODEL_LABEL[language]}
-          title={MODEL_LABEL[language]}
+        <ModelPicker
           value={chatProvider}
-          onChange={(event) => setChatProvider(event.target.value as ChatProvider)}
+          onChange={setChatProvider}
+          models={hfChatModels as Array<{ id: ChatProvider; label: string }>}
           disabled={loading || translating}
-          className="h-10 max-w-[7rem] shrink-0 rounded-xl border border-line bg-surface px-2 text-xs font-semibold text-accent disabled:opacity-50"
-        >
-          <option value="auto">{AUTO_LABEL[language]}</option>
-          <optgroup label="Google / Groq">
-            <option value="gemini">Gemini</option>
-            <option value="groq">Groq</option>
-          </optgroup>
-          {hfChatModels.length > 0 && (
-            <optgroup label="Hugging Face">
-              {hfChatModels.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
-            </optgroup>
-          )}
-        </select>
-        <button
-          type="button"
-          onClick={() => { newChat(); setDraft(""); resetTranscript(); inputRef.current?.focus(); }}
-          disabled={loading || translating || messages.length <= 1}
-          aria-label={x.newChat}
-          title={x.newChat}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line text-accent transition hover:bg-accent-soft disabled:opacity-40"
-        ><Icon name="add_comment" /></button>
+          title={MODEL_LABEL[language]}
+          autoLabel={AUTO_LABEL[language]}
+        />
       </div>
 
       <div className="flex-1 space-y-3" aria-live="polite">

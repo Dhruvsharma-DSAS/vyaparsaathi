@@ -60,7 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const iconButton = "grid h-10 w-10 place-items-center rounded-full text-ink/80 transition hover:bg-accent-soft hover:text-accent active:scale-95";
 
   return (
-    <div className="relative mx-auto min-h-screen max-w-md overflow-x-hidden bg-bg/70 text-ink sm:my-0 sm:shadow-[0_30px_80px_-30px_rgba(16,38,26,0.35)] lg:max-w-none lg:overflow-visible lg:bg-transparent lg:shadow-none">
+    <div className="relative mx-auto min-h-screen max-w-md overflow-x-clip bg-bg/70 text-ink sm:my-0 sm:shadow-[0_30px_80px_-30px_rgba(16,38,26,0.35)] lg:max-w-none lg:overflow-visible lg:bg-transparent lg:shadow-none">
       {/* Laptop sidebar */}
       <aside className="glass no-print fixed inset-y-0 left-0 z-[1000] hidden w-64 flex-col border-r border-line/60 px-4 py-6 lg:flex">
         <button type="button" onClick={() => navigate("home")} className="mb-8 rounded-2xl px-2 text-left" aria-label={copy.t.navHome}><BrandMark /></button>
@@ -94,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <header className="glass no-print fixed inset-x-0 top-0 z-[1000] mx-auto flex h-16 max-w-md items-center justify-between border-b border-line/60 px-4 lg:hidden">
+      <header className="glass header-solid no-print fixed inset-x-0 top-0 z-[1000] mx-auto flex h-16 max-w-md items-center justify-between border-b border-line/60 px-4 lg:hidden">
         <button type="button" onClick={() => navigate("home")} className="flex min-w-0 items-center gap-2.5 rounded-full pr-2" aria-label={copy.t.navHome}>
           <span className="brand-gradient grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-md shadow-accent/30">
             <Icon name="storefront" filled className="text-[20px]" />
@@ -153,8 +153,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-current={active ? "page" : undefined}
               aria-label={item.label(copy)}
               className={clsx(
-                "relative flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold transition-colors",
-                active ? "text-white" : "text-muted hover:text-ink",
+                "relative flex h-12 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold transition-[flex-grow,color] duration-300",
+                active ? "flex-[2.2] text-white" : "flex-1 text-muted hover:text-ink",
               )}
             >
               {active && <motion.span layoutId="nav-pill" className="brand-gradient absolute inset-0 -z-10 rounded-full shadow-md shadow-accent/30" transition={{ type: "spring", stiffness: 480, damping: 36 }} />}

@@ -1,6 +1,7 @@
 """Thin wrapper over huggingface_hub.InferenceClient. The token is read here and nowhere else."""
 
 import io
+import re
 from typing import Any, Iterator
 
 from app.hf import config
@@ -48,18 +49,44 @@ def embed(texts: list[str], choice: ModelChoice) -> list[list[float]]:
     return result
 
 
-def chat(messages: list[dict], choice: ModelChoice, tools: list[dict] | None = None, max_tokens: int = 700) -> Any:
+# Many Hugging Face chat models think before they answer, and the thinking counts towards max_tokens.
+# A small budget can be used up by thinking alone, which leaves an empty answer.
+CHAT_MAX_TOKENS = 2500
+
+
+def message_text(message: Any) -> str:
+    """The answer text of a chat message (never the model's hidden reasoning)."""
+    content = getattr(message, "content", None)
+    if isinstance(content, list):
+        content = "".join(str(part.get("text", "")) if isinstance(part, dict) else str(part) for part in content)
+    text = (content or "").strip()
+    # Some models put their thinking inline between <think> tags.
+    return re.sub(r"<think>.*?(</think>|$)", "", text, flags=re.S).strip()
+
+
+def chat(messages: list[dict], choice: ModelChoice, tools: list[dict] | None = None, max_tokens: int = CHAT_MAX_TOKENS) -> Any:
     """One non-streaming chat completion (used for the tool-calling round)."""
     return _client(choice).chat_completion(
         messages, model=choice.model, tools=tools, tool_choice="auto" if tools else None, max_tokens=max_tokens, temperature=0.3,
     )
 
 
-def chat_stream(messages: list[dict], choice: ModelChoice, max_tokens: int = 700) -> Iterator[str]:
-    """Yield text pieces as the model writes them."""
+def chat_stream(messages: list[dict], choice: ModelChoice, max_tokens: int = CHAT_MAX_TOKENS) -> Iterator[str]:
+    """Yield answer text as the model writes it (thinking, in <think> tags or a separate field, is skipped)."""
+    thinking = False
     for chunk in _client(choice).chat_completion(messages, model=choice.model, stream=True, max_tokens=max_tokens, temperature=0.4):
         choices = getattr(chunk, "choices", None) or []
         if choices:
             piece = getattr(choices[0].delta, "content", None)
+            if not piece:
+                continue
+            if "<think>" in piece:
+                thinking = True
+                piece = piece.split("<think>", 1)[0]
+            if thinking and "</think>" in piece:
+                thinking = False
+                piece = piece.split("</think>", 1)[1]
+            elif thinking:
+                continue
             if piece:
                 yield piece

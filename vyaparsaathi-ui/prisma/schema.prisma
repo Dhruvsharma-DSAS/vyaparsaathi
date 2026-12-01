@@ -95,6 +95,7 @@ model Place {
 
   @@index([city, category])
   @@index([lat, lng])
+  @@index([city, lat, lng]) // places in the visible part of one city's map
 }
 
 /// One hour of historical weather for a city grid point (weather_hourly.csv, ERA5 via Open-Meteo, CC-BY-4.0).

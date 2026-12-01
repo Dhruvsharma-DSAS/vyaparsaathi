@@ -58,3 +58,20 @@ export function compareCells(cells: Cell[], tags: string[], minimum = 10): Compa
     })
     .sort((a, b) => a.share - b.share || b.anchors - a.anchors || b.count - a.count);
 }
+
+const GROUP_EMOJI: Record<string, string> = {
+  food: "🍛", drinks: "☕", bakery: "🧁", grocery: "🥬", tailoring: "🧵", repair: "📱",
+  beauty: "💇", laundry: "🧺", printing: "🖨️", pharmacy: "💊", hardware: "🔧", vehicles: "🛵",
+};
+const TAG_EMOJI: Record<string, string> = {
+  restaurant: "🍽️", fast_food: "🍔", tea: "🍵", juice: "🧃", ice_cream: "🍦", bakery: "🥐", sweets: "🍬",
+  supermarket: "🛒", dairy: "🥛", butcher: "🍗", seafood: "🐟", clothes: "👕", shoes: "👟",
+  school: "🏫", college: "🎓", university: "🎓", hospital: "🏥", clinic: "🩺", doctors: "🩺", dentist: "🦷", bank: "🏦",
+  metro_station: "🚇", railway_station: "🚉", bus_station: "🚌", it_office: "💻", company_office: "🏢", coworking_office: "🏢",
+  marketplace: "🛍️", fuel: "⛽", bicycle: "🚲", car_repair: "🚗", books: "📚",
+};
+const tagGroup = new Map(BUSINESS_GROUPS.flatMap((group) => group.tags.map((tag) => [tag, group.id] as const)));
+
+/** A friendly emoji for a place category (used for map pins and place cards). */
+export const emojiFor = (category: string) =>
+  TAG_EMOJI[category] ?? GROUP_EMOJI[tagGroup.get(category) ?? ""] ?? "📍";

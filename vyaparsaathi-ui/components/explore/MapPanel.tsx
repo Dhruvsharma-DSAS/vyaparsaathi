@@ -2,15 +2,23 @@
 
 import { clsx } from "clsx";
 import dynamic from "next/dynamic";
+import { MapLoader } from "./MapLoader";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Card, CardTitle, Icon, Loading, Notice, Pill, StatGrid } from "@/components/ui";
+import { Card, CardTitle, Icon, Notice, Pill, StatGrid } from "@/components/ui";
 import { mapLayers, type MapLayerId } from "@/lib/config";
 import { gapColours, type GapLabel } from "@/lib/map/gap";
 import { BUSINESS_GROUPS, categoryLabel, compareCells, tagsForFilter } from "@/lib/map/groups";
 import type { MapPayload, MapPlace } from "@/lib/map/types";
 import { useApp } from "@/state/AppProvider";
 
-const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false, loading: () => <div className="h-[420px] animate-pulse rounded-2xl bg-surface-2" /> });
+/** Recent place lists, so panning back or switching filters back is instant. */
+const placeCache = new Map<string, PlacesResponse>();
+function remember(key: string, payload: PlacesResponse) {
+  placeCache.set(key, payload);
+  if (placeCache.size > 40) placeCache.delete(placeCache.keys().next().value as string);
+}
+
+const LeafletMap = dynamic(() => import("./LeafletMap"), { ssr: false, loading: () => <MapLoader /> });
 
 const legend: Array<GapLabel | "none"> = ["big gap", "some gap", "normal", "crowded", "none"];
 
@@ -48,13 +56,16 @@ export function MapPanel() {
   const placeKey = `${city}|${placeFilter}|${bbox}`;
   useEffect(() => {
     if (!layers.places || !bbox) return;
-    let active = true;
+    const controller = new AbortController();
     const query = new URLSearchParams({ city, filter: placeFilter, bbox, limit: "1500" });
-    fetch(`/api/places?${query}`)
+    const known = placeCache.get(placeKey);
+    (known ? Promise.resolve(known) : fetch(`/api/places?${query}`, { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((payload: PlacesResponse) => { if (active) setPlaceResult({ key: placeKey, ...payload }); })
-      .catch(() => { if (active) setPlaceResult({ key: placeKey, places: [], inView: 0, cityTotal: 0, shown: 0 }); });
-    return () => { active = false; };
+      .then((payload: PlacesResponse) => { remember(placeKey, payload); return payload; }))
+      .then((payload) => { if (!controller.signal.aborted) setPlaceResult({ key: placeKey, ...payload }); })
+      .catch(() => { if (!controller.signal.aborted) setPlaceResult({ key: placeKey, places: [], inView: 0, cityTotal: 0, shown: 0 }); });
+    // Panning again cancels the old request instead of waiting for it.
+    return () => controller.abort();
   }, [layers.places, city, placeFilter, bbox, placeKey]);
   const placeData = layers.places && placeResult?.key === placeKey ? placeResult : null;
   // Keep the last pins on screen while the next area loads, so panning doesn't flicker.
@@ -71,7 +82,14 @@ export function MapPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- analyserTags is derived from analyserFilter
     [data, analyserFilter],
   );
-  const onViewChange = useCallback((next: string) => setBbox(next), []);
+  // Round the view outwards to a ~500 m grid, so small pans reuse the same (cached) request.
+  const onViewChange = useCallback((next: string) => {
+    const [south, west, north, east] = next.split(",").map(Number);
+    const step = 0.005;
+    const down = (value: number) => (Math.floor(value / step) * step).toFixed(3);
+    const up = (value: number) => (Math.ceil(value / step) * step).toFixed(3);
+    setBbox([down(south), down(west), up(north), up(east)].join(","));
+  }, []);
   const filterTotal = placeFilter && data
     ? data.placeCategories.filter((item) => (tagsForFilter(placeFilter) ?? []).includes(item.category)).reduce((sum, item) => sum + item.count, 0)
     : data?.totalPlaces ?? 0;
@@ -90,8 +108,8 @@ export function MapPanel() {
           {data && <Pill tone={data.source === "database" ? "ok" : "accent"}>{data.source === "database" ? "Prisma DB" : "Seed data"}</Pill>}
         </div>
         {error && <Notice tone="bad">{error}</Notice>}
-        {!data && !error && <Loading label={t.weatherLoading} />}
-        <div className="mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
+        {!data && !error && <MapLoader city={city} />}
+        <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
           {mapLayers.map((layer) => (
             <button
               key={layer.id}
