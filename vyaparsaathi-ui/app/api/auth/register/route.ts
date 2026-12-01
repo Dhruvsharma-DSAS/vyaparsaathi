@@ -20,6 +20,6 @@ export async function POST(request: NextRequest) {
     data: { name: name!, email, passwordHash: await hashPassword(password) },
     select: { id: true, name: true, email: true },
   });
-  await startSession(user.id);
+  await startSession(user.id, true);
   return NextResponse.json({ user, plan: null }, { status: 201 });
 }

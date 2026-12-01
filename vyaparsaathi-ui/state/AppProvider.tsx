@@ -25,6 +25,7 @@ import type {
   FootfallResult,
   GroundInputs,
   MoneyInputs,
+  NearbySummary,
   PilotInputs,
   PilotResult,
   RentBurdenResult,
@@ -98,6 +99,12 @@ type AppContextValue = Persisted & Setters & {
   exploreTab: ExploreTab;
   setExploreTab: (tab: ExploreTab) => void;
   theme: Theme;
+  /** The user's shared location and what is around it (not saved; asked again each visit). */
+  userLocation: NearbySummary | null;
+  setUserLocation: (location: NearbySummary | null) => void;
+  /** A point the map should fly to next time it shows (set by chat actions). */
+  mapFocus: { lat: number; lng: number; label: string; key: string } | null;
+  setMapFocus: (focus: { lat: number; lng: number; label: string } | null) => void;
   setTheme: (theme: Theme) => void;
   isOnline: boolean;
   hydrated: boolean;
@@ -132,6 +139,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>("home");
   const [exploreTab, setExploreTab] = useState<ExploreTab>("market");
   const [theme, setThemeState] = useState<Theme>("light");
+  const [userLocation, setUserLocation] = useState<NearbySummary | null>(null);
+  const [mapFocus, setMapFocusState] = useState<AppContextValue["mapFocus"]>(null);
+  const setMapFocus = useCallback((focus: { lat: number; lng: number; label: string } | null) =>
+    setMapFocusState(focus ? { ...focus, key: `${focus.lat},${focus.lng},${Date.now()}` } : null), []);
   const [hydrated, setHydrated] = useState(false);
   const [languageError, setLanguageError] = useState("");
   const [languageStatus, setLanguageStatus] = useState<LanguageStatus>({ phase: "idle" });
@@ -355,6 +366,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value: AppContextValue = {
     copy: getCopy(language), language, changeLanguage, languageError, languageStatus, retryTranslation, dismissLanguageStatus,
     screen, navigate, exploreTab, setExploreTab, theme, setTheme: setThemeState,
+    userLocation, setUserLocation, mapFocus, setMapFocus,
     isOnline, hydrated, setCity, updateProfile, progress, resetAll, exportData, syncState, newChat,
     messages, setMessages, vyaparState, setVyaparState, financeInputs, setFinanceInputs,
     financeResult, setFinanceResult, supplierQuotes, setSupplierQuotes, completedLicences, setCompletedLicences,

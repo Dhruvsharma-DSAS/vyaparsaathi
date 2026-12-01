@@ -19,6 +19,8 @@ type Props = {
   onViewChange?: (bbox: string) => void;
   /** Fly to this point (e.g. an opportunity area picked from the list). */
   focus?: { lat: number; lng: number; key: string } | null;
+  /** "You are here" marker for the user's shared location. */
+  you?: { lat: number; lng: number; label: string } | null;
 };
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -26,7 +28,7 @@ const hour = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const drawOrder: MapLayerId[] = ["wards", "density", "places", "stations", "areas"];
 
 /** Plain Leaflet on OpenStreetMap tiles. Each layer is redrawn from the Prisma-backed payload. */
-export default function LeafletMap({ data, layers, places, selected, onSelect, labels, onViewChange, focus }: Props) {
+export default function LeafletMap({ data, layers, places, selected, onSelect, labels, onViewChange, focus, you }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const groupsRef = useRef<Record<MapLayerId, L.LayerGroup> | null>(null);
@@ -159,6 +161,16 @@ export default function LeafletMap({ data, layers, places, selected, onSelect, l
   useEffect(() => {
     if (focus && mapRef.current) mapRef.current.flyTo([focus.lat, focus.lng], 15, { duration: 0.8 });
   }, [focus]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !you) return;
+    const marker = L.marker([you.lat, you.lng], {
+      icon: L.divIcon({ className: "", html: '<span class="you-pin"></span>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+      zIndexOffset: 1000,
+    }).bindTooltip(escapeHtml(you.label), { permanent: true, direction: "top", offset: [0, -12] }).addTo(map);
+    return () => { marker.remove(); };
+  }, [you, data]);
 
   useEffect(() => {
     markersRef.current.forEach((marker, name) => marker.setStyle({ weight: name === selected ? 5 : 2, color: name === selected ? "#142019" : "#fff" }));

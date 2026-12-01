@@ -22,3 +22,12 @@ services:
         value: gemini # "groq" to try Groq first
       - key: CORS_ORIGINS
         sync: false # e.g. https://your-app.vercel.app
+      # Hugging Face Inference Providers (everything stays off until HF_TOKEN and HF_FEATURES are set)
+      - key: HF_TOKEN
+        sync: false # fine-grained token with "Make calls to Inference Providers"
+      - key: HF_FEATURES
+        value: "" # e.g. image,video,embeddings,agent  (add chat to allow CHAT_PROVIDER=huggingface)
+      - key: BACKEND_SHARED_SECRET
+        sync: false # same random value as on Vercel
+      - key: CHAT_PROVIDER
+        value: gemini # "huggingface" to use HF_CHAT_MODEL for everyday chat

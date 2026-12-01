@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { signBackendUser } from "@/lib/auth/backend-signature";
+import { currentUser } from "@/lib/auth/session";
 import { isAllowedPath } from "@/lib/proxy-path";
 
 /**
@@ -9,6 +11,8 @@ import { isAllowedPath } from "@/lib/proxy-path";
  * - the API address is read at request time, so changing it on Vercel needs no rebuild.
  *
  * Set API_BASE_URL (or NEXT_PUBLIC_API_BASE_URL) to the Render URL, e.g. https://vyaparsaathi-api.onrender.com.
+ * With BACKEND_SHARED_SECRET set, requests from a signed-in user carry a signed x-vs-user stamp
+ * (the API uses it for Hugging Face features and per-user limits). Streaming replies pass straight through.
  */
 export const runtime = "nodejs";
 // A sleeping free Render instance can take ~60 s to wake up.
@@ -27,22 +31,35 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
 
   const target = `${upstreamBase()}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const secret = process.env.BACKEND_SHARED_SECRET;
+  const user = secret ? await currentUser().catch(() => null) : null;
   try {
     const upstream = await fetch(target, {
       method: request.method,
       headers: {
         accept: request.headers.get("accept") ?? "application/json",
         ...(hasBody ? { "content-type": request.headers.get("content-type") ?? "application/json" } : {}),
+        ...(user && secret ? { "x-vs-user": signBackendUser(user.id, secret) } : {}),
       },
       body: hasBody ? await request.text() : undefined,
       cache: "no-store",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
+    const contentType = upstream.headers.get("content-type") ?? "application/json";
+    if (contentType.startsWith("text/event-stream") && upstream.body) {
+      // Chat replies: forward each piece as soon as it arrives.
+      return new NextResponse(upstream.body, {
+        status: upstream.status,
+        headers: { "content-type": contentType, "cache-control": "no-store", "x-accel-buffering": "no" },
+      });
+    }
+    const disposition = upstream.headers.get("content-disposition");
     return new NextResponse(await upstream.arrayBuffer(), {
       status: upstream.status,
       headers: {
-        "content-type": upstream.headers.get("content-type") ?? "application/json",
+        "content-type": contentType,
         "cache-control": "no-store",
+        ...(disposition ? { "content-disposition": disposition } : {}),
       },
     });
   } catch (error) {

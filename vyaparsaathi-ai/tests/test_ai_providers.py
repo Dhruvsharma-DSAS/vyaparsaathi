@@ -88,3 +88,45 @@ def test_translation_rejects_wrong_length():
     import pytest
     with pytest.raises(ValueError):
         agent._parse_translation('["only one"]', 2)
+
+
+def test_one_call_reply_with_safe_actions():
+    reply = {
+        "updates": {"user_profile": {"available_capital": 50000}},
+        "reply": "Great, ₹50,000 is a good start. Shall we look at your area?",
+        "actions": [
+            {"type": "open", "screen": "money", "label": "Money planner"},
+            {"type": "open", "screen": "admin", "label": "Bad screen"},
+            {"type": "link", "label": "MUDRA", "url": "https://www.mudra.org.in/"},
+            {"type": "link", "label": "Phishing", "url": "https://mudra-loans.example.com"},
+            {"type": "map", "label": "Show on map"},
+        ],
+    }
+    import json as _json
+    original = agent.providers
+    agent.providers = [FakeProvider("groq", reply=_json.dumps(reply))]
+    try:
+        state = agent.VyaparState(
+            user_profile={"language": "English", "city": "Pune", "skills": [], "assets": []},
+            business_context={"candidate_zones": [], "additional_details": {}},
+            financial_evaluation={},
+        )
+        result = asyncio.run(agent.process_chat_message(state, "I have 50000", [], "Near Viman Nagar: 40 cafes"))
+        assert result["response_text"].startswith("Great")
+        assert result["updated_state"].user_profile.available_capital == 50000
+        assert [a["type"] for a in result["actions"]] == ["open", "link", "map"]
+        assert all("example.com" not in a.get("url", "") for a in result["actions"])
+    finally:
+        agent.providers = original
+
+
+def test_plain_text_reply_still_works():
+    original = agent.providers
+    agent.providers = [FakeProvider("groq", reply="Namaste! What would you like to sell?")]
+    try:
+        state = agent.VyaparState(user_profile={"language": "English", "skills": [], "assets": []}, business_context={"candidate_zones": [], "additional_details": {}}, financial_evaluation={})
+        result = asyncio.run(agent.process_chat_message(state, "hi", []))
+        assert result["response_text"] == "Namaste! What would you like to sell?"
+        assert result["actions"] == []
+    finally:
+        agent.providers = original

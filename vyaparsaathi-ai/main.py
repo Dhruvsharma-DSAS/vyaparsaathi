@@ -25,8 +25,11 @@ from app.core.city_planner import (
 )
 from app.core.city_guidance import licence_checklist, match_city_schemes
 from app.core.agent import process_chat_message, providers, translate_chat_history
+from app.hf import config as hf_config
+from app.hf.routes import router as hf_router
 
 app = FastAPI(title="VyaparSaathi AI API")
+app.include_router(hf_router)
 
 # Comma-separated list of allowed frontend origins, e.g. "https://vyaparsaathi.vercel.app".
 # Defaults to "*" so local development keeps working; set CORS_ORIGINS on Render for production.
@@ -44,7 +47,7 @@ app.add_middleware(
 @app.get("/health")
 async def health():
     """Used by Render's health check. Lists which AI providers have a key configured (never the keys)."""
-    return {"status": "ok", "ai_providers": [provider.name for provider in providers]}
+    return {"status": "ok", "ai_providers": [provider.name for provider in providers], "huggingface": sorted(hf_config.enabled_features())}
 
 class FinanceRequest(BaseModel):
     total_project_cost: float
@@ -123,8 +126,10 @@ class UnitCostRequest(BaseModel):
 # Inside main.py
 class ChatRequest(BaseModel):
     state: VyaparState
-    message: str
+    message: str = Field(max_length=2000)
     chat_history: list = []  # Ensures the AI has memory
+    # Short, server-built summary of the user's shared location (nearby businesses, stations, area).
+    context: str | None = Field(default=None, max_length=1500)
 
 class TranslateChatRequest(BaseModel):
     chat_history: list
@@ -134,7 +139,7 @@ class TranslateChatRequest(BaseModel):
 async def chat_loop_endpoint(req: ChatRequest):
     # Passes the state, the new message, and the history to the agent
     try:
-        result = await process_chat_message(req.state, req.message, req.chat_history)
+        result = await process_chat_message(req.state, req.message, req.chat_history, req.context)
     except RuntimeError as error:
         if "Gemini" in str(error):
             raise HTTPException(status_code=429, detail="Gemini rate limit reached. Please try again shortly.") from error
@@ -165,7 +170,7 @@ async def city_business_templates():
         return {"business_templates": json.load(templates_file)}
 
 @app.get("/api/city/market-data")
-async def city_market_data(city: Literal["Bengaluru", "Pune"] = Query(...)):
+async def city_market_data(city: Literal["Bengaluru", "Pune", "Mumbai", "Delhi", "Hyderabad", "Chennai"] = Query(...)):
     return load_city_market_data(city)
 
 @app.post("/api/city/opportunity-score")

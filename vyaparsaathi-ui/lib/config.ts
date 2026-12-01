@@ -19,7 +19,7 @@ export const navItems: NavItem[] = [
 /** Which bottom-nav section each screen belongs to. */
 export const screenSection: Record<Screen, Screen> = {
   home: "home", advisor: "advisor", explore: "explore",
-  plan: "plan", money: "plan", pitch: "plan", settings: "home",
+  plan: "plan", money: "plan", pitch: "plan", studio: "home", settings: "home",
 };
 
 /** Section tabs inside "My plan": the original Plan/Money pair plus the new Pitch sheet. */
@@ -43,7 +43,7 @@ export const marketCategories: Array<{ id: string; label: (c: AppCopy) => string
   { id: "phone_repair", label: () => "Phone repair" },
 ];
 
-export const cities: City[] = ["Bengaluru", "Pune"];
+export const cities: City[] = ["Bengaluru", "Pune", "Mumbai", "Delhi", "Hyderabad", "Chennai"];
 
 export type FieldConfig<K extends string> = {
   key: K;

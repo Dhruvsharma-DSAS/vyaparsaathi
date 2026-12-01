@@ -1,17 +1,42 @@
 import type { Language } from "./i18n/languages";
 
-export type City = "Bengaluru" | "Pune";
+export type City = "Bengaluru" | "Pune" | "Mumbai" | "Delhi" | "Hyderabad" | "Chennai";
 export type Mode = "discover" | "launch";
 export type BusinessModel = "mobile" | "fixed" | "home";
 export type Theme = "light" | "dark";
 
-export type Screen = "home" | "advisor" | "explore" | "money" | "plan" | "pitch" | "settings";
+export type Screen = "home" | "advisor" | "explore" | "money" | "plan" | "pitch" | "studio" | "settings";
 export type ExploreTab = "market" | "time";
+
+/** Something the advisor suggests doing next, shown as a button under its reply. */
+export type ChatAction =
+  | { type: "open"; screen: "explore" | "money" | "plan" | "pitch" | "advisor" | "home"; label: string }
+  | { type: "map"; label: string }
+  | { type: "link"; label: string; url: string };
+
+/** Summary of what is around the user's shared location (from /api/nearby). */
+export type NearbySummary = {
+  lat: number; lng: number; area: string | null; city: string; covered: boolean; total: number;
+  groups: Array<{ id: string; label: string; count: number }>;
+  fewest: Array<{ label: string; count: number }>;
+  anchors: number; station: { name: string; kind: string; km: number } | null; landmark: string | null; context: string;
+};
+
+/** A record the answer came from (catalog, scheme, licence or FAQ). */
+export type ChatSource = { id: string; kind: "product" | "scheme" | "licence" | "faq"; title: string; excerpt: string; url: string | null };
 
 export type ChatMessage = {
   role: "ai" | "user";
   text: string;
   time: string;
+  actions?: ChatAction[];
+  sources?: ChatSource[];
+  /** Read-only tools the reply used (e.g. inventory_lookup). */
+  tools?: string[];
+  /** True while the reply is still arriving. */
+  streaming?: boolean;
+  /** A "your area" card instead of plain text. */
+  nearby?: NearbySummary;
   /** Set on an AI bubble that reports a failed request; it is not sent back to the API as history. */
   failed?: boolean;
 };
@@ -171,6 +196,7 @@ export type PilotResult = {
 export type ChatResponse = {
   updated_state: VyaparState;
   response_text: string;
+  actions?: ChatAction[];
 };
 
 export type MarketSample = {

@@ -11,10 +11,10 @@ export async function GET() {
       Promise.all([
         prisma.place.count(), prisma.weatherHour.count(), prisma.ward.count(), prisma.densityCell.count(),
         prisma.rushStation.count(), prisma.businessType.count(), prisma.recipe.count(), prisma.scheme.count(),
-        prisma.licence.count(), prisma.cityEvent.count(), prisma.mandiPrice.count(), prisma.boundaryFile.count(),
+        prisma.licence.count(), prisma.cityEvent.count(), prisma.mandiPrice.count(), prisma.boundaryFile.count(), prisma.review.count(),
       ]),
     ]);
-    const labels = ["Places", "Weather hours", "Wards", "Density cells", "Rush stations", "Business types", "Recipes", "Schemes", "Licences", "Events", "Mandi prices", "Boundary files"];
+    const labels = ["Places", "Weather hours", "Wards", "Density cells", "Rush stations", "Business types", "Recipes", "Schemes", "Licences", "Events", "Mandi prices", "Boundary files", "Reviews"];
     return NextResponse.json({ tables: labels.map((label, index) => ({ label, rows: counts[index] })), sources });
   } catch {
     return NextResponse.json({ error: "Database is not set up. Run npm run db:setup." }, { status: 503 });

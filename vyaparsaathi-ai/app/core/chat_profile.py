@@ -79,6 +79,10 @@ def rule_based_extraction(state: VyaparState, user_message: str) -> VyaparState:
     for city, keywords in (
         ("Bengaluru", ("bengaluru", "bangalore")),
         ("Pune", ("pune",)),
+        ("Mumbai", ("mumbai", "bombay")),
+        ("Delhi", ("delhi", "new delhi")),
+        ("Hyderabad", ("hyderabad",)),
+        ("Chennai", ("chennai", "madras")),
     ):
         if any(keyword in message for keyword in keywords):
             profile["city"] = city

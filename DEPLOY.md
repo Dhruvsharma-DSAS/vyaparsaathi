@@ -79,3 +79,24 @@ npm run dev
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: lint, type check, unit tests, a real PostgreSQL migration and full data import, the production build, and the Python API tests. Vercel and Render both deploy automatically when `main` changes.
 
 Secrets (`.env` files, database URLs, API keys) are git-ignored; only the `.env.example` files are committed.
+
+## Google sign-in ("Continue with Google")
+
+The button appears on the sign-in page only when both keys below are set.
+
+1. Open https://console.cloud.google.com → **APIs & Services → Credentials → Create credentials → OAuth client ID**
+   (first time: fill in the **OAuth consent screen** — app name VyaparSaathi, your support email, scopes `openid`, `email`, `profile`).
+2. Application type: **Web application**.
+3. **Authorized redirect URIs**: `https://vyaparsaathi-sandy.vercel.app/api/auth/google/callback`
+   (add `http://localhost:3000/api/auth/google/callback` too for local testing).
+4. Copy the Client ID and Client secret into Vercel → Project → Settings → Environment Variables:
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - optional `PUBLIC_SITE_URL=https://vyaparsaathi-sandy.vercel.app` (use it if you add a custom domain)
+5. Redeploy. Users who sign in with Google stay signed in for 30 days (renewed while they use the app).
+
+## Reviews
+
+Every review posted from Home or Settings is stored in the `Review` table (one per user, editing replaces it).
+See them in Prisma Studio (`npx prisma studio`) or in the Prisma Console data browser.
+The migration `20261201090000_auth_google_reviews` creates the table; `vercel-build` applies it automatically on the next deploy.

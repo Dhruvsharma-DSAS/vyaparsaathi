@@ -30,8 +30,8 @@ const post = <T>(path: string, body: unknown) => http.post<T>(path, body).then((
 
 /** Every backend route in one typed map, so screens never build URLs themselves. */
 export const api = {
-  chat: (state: VyaparState, message: string, chat_history: ChatMessage[]) =>
-    post<ChatResponse>("/api/chat-loop", { state, message, chat_history }),
+  chat: (state: VyaparState, message: string, chat_history: ChatMessage[], context?: string) =>
+    post<ChatResponse>("/api/chat-loop", { state, message, chat_history, ...(context ? { context } : {}) }),
   translateChat: (chat_history: ChatMessage[], language: string) =>
     post<{ chat_history: ChatMessage[] }>("/api/translate-chat", { chat_history, language }),
   businessTemplates: () => get<{ business_templates: BusinessTemplate[] }>("/api/city/business-templates"),

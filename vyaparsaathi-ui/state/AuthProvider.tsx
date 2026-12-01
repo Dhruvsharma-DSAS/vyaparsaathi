@@ -8,12 +8,8 @@ type AuthResponse = { user: AuthUser | null; plan: unknown; error?: string };
 
 type AuthContextValue = {
   user: AuthUser | null;
-  status: "loading" | "signed-out" | "signed-in" | "guest";
-  /** Use the app without an account; the plan stays in this browser only. */
-  continueAsGuest: () => void;
-  /** Leave guest mode and show the sign-in screen (the local plan is kept and uploads after sign-in). */
-  showSignIn: () => void;
-  signIn: (email: string, password: string) => Promise<string | null>;
+  status: "loading" | "signed-out" | "signed-in";
+  signIn: (email: string, password: string, remember?: boolean) => Promise<string | null>;
   signUp: (name: string, email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   savePlan: (snapshot: string) => Promise<boolean>;
@@ -21,17 +17,9 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const GUEST_KEY = "vyaparsaathi-guest";
-const readGuest = () => {
-  try { return window.localStorage.getItem(GUEST_KEY) === "1"; } catch { return false; }
-};
-const writeGuest = (on: boolean) => {
-  try {
-    if (on) window.localStorage.setItem(GUEST_KEY, "1");
-    else window.localStorage.removeItem(GUEST_KEY);
-  } catch {
-    // Storage blocked: guest mode lasts for this visit only.
-  }
+// Guest mode was removed; clear its old flag from browsers that still have it.
+const clearLegacyGuest = () => {
+  try { window.localStorage.removeItem("vyaparsaathi-guest"); } catch { /* storage blocked */ }
 };
 
 const clearLocalPlan = () => {
@@ -64,19 +52,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (data.user) restorePlan(data.plan);
         setUser(data.user);
-        setStatus(data.user ? "signed-in" : readGuest() ? "guest" : "signed-out");
+        clearLegacyGuest();
+        setStatus(data.user ? "signed-in" : "signed-out");
       })
-      .catch(() => { if (active) setStatus(readGuest() ? "guest" : "signed-out"); });
+      .catch(() => { if (active) setStatus("signed-out"); });
     return () => { active = false; };
   }, []);
 
-  const submit = useCallback(async (path: string, body: Record<string, string>) => {
+  const submit = useCallback(async (path: string, body: Record<string, string | boolean>) => {
     try {
       const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = (await response.json()) as AuthResponse;
       if (!response.ok || !data.user) return data.error ?? "Something went wrong. Please try again.";
       if (data.plan) restorePlan(data.plan);
-      writeGuest(false);
       setUser(data.user);
       setStatus("signed-in");
       return null;
@@ -85,23 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const signIn = useCallback((email: string, password: string) => submit("/api/auth/login", { email, password }), [submit]);
+  const signIn = useCallback((email: string, password: string, remember = true) => submit("/api/auth/login", { email, password, remember }), [submit]);
   const signUp = useCallback((name: string, email: string, password: string) => submit("/api/auth/register", { name, email, password }), [submit]);
 
   const signOut = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     clearLocalPlan(); // keep a shared phone from showing the previous person's plan
     setUser(null);
-    setStatus("signed-out");
-  }, []);
-
-  const continueAsGuest = useCallback(() => {
-    writeGuest(true);
-    setStatus("guest");
-  }, []);
-
-  const showSignIn = useCallback(() => {
-    writeGuest(false);
     setStatus("signed-out");
   }, []);
 
@@ -115,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  return <AuthContext.Provider value={{ user, status, signIn, signUp, signOut, savePlan, continueAsGuest, showSignIn }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, status, signIn, signUp, signOut, savePlan }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

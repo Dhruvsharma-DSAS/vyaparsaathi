@@ -8,3 +8,7 @@ python-dotenv==1.2.4
 pydantic==2.14.3
 requests==2.34.2
 deep-translator==1.11.4
+# Hugging Face Inference Providers (images, video, embeddings, optional chat). Pillow/numpy are needed by its image and embedding helpers.
+huggingface_hub==2.5.0
+pillow==13.0.0
+numpy==2.5.5

@@ -9,12 +9,15 @@ import type { Prisma, PrismaClient } from "../lib/generated/prisma/client";
 
 // Run from the vyaparsaathi-ui folder (npm run db:setup / db:seed do this).
 const DATA_DIR = path.join(process.cwd(), "prisma", "data");
+// Cities with ward, rush-clock and density files from the original project.
 const cityKeys = { bengaluru: "Bengaluru", pune: "Pune" } as const;
+// Every city that may appear in the places snapshot.
+const placeCityNames: Record<string, string> = { ...cityKeys, mumbai: "Mumbai", delhi: "Delhi", hyderabad: "Hyderabad", chennai: "Chennai" };
 type CityKey = keyof typeof cityKeys;
 
 const read = (file: string) => readFileSync(path.join(DATA_DIR, file), "utf8");
 const json = <T>(file: string): T => JSON.parse(read(file)) as T;
-const cityName = (key: string) => cityKeys[key as CityKey] ?? (key === "both" ? "Both" : key);
+const cityName = (key: string) => placeCityNames[key] ?? (key === "both" ? "Both" : key);
 const optional = (value: string | undefined) => (value === undefined || value === "" ? null : value);
 
 /** RFC 4180 CSV parser (handles quoted fields, commas and newlines inside quotes). */

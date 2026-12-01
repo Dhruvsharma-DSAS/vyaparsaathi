@@ -2,18 +2,18 @@
 
 import { clsx } from "clsx";
 import { motion } from "framer-motion";
+import { ReviewsSection } from "@/components/ReviewsSection";
 import { Card, Icon, Notice } from "@/components/ui";
 import { cities } from "@/lib/config";
 import type { City, Mode, Screen } from "@/lib/types";
 import { useApp } from "@/state/AppProvider";
-import { useAuth } from "@/state/AuthProvider";
 
 const modes: Array<{ mode: Mode; icon: string; primary: boolean }> = [
   { mode: "discover", icon: "lightbulb", primary: true },
   { mode: "launch", icon: "rocket_launch", primary: false },
 ];
 
-const cityIcons: Record<City, string> = { Bengaluru: "temple_hindu", Pune: "fort" };
+const cityIcons: Record<City, string> = { Bengaluru: "temple_hindu", Pune: "fort", Mumbai: "sailing", Delhi: "account_balance", Hyderabad: "mosque", Chennai: "beach_access" };
 
 type Tile = { screen: Screen; icon: string; tone: string; label: (c: ReturnType<typeof useApp>["copy"]) => string };
 const tiles: Tile[] = [
@@ -21,6 +21,7 @@ const tiles: Tile[] = [
   { screen: "explore", icon: "map", tone: "bg-sky-soft text-sky", label: (c) => c.t.navMarket },
   { screen: "plan", icon: "assignment", tone: "bg-saffron-soft text-saffron", label: (c) => c.t.navPlan },
   { screen: "pitch", icon: "workspace_premium", tone: "bg-coral-soft text-coral", label: (c) => c.x.navPitch },
+  { screen: "studio", icon: "auto_awesome", tone: "bg-accent-soft text-accent", label: (c) => c.x.navStudio },
 ];
 
 const rise = (delay: number) => ({
@@ -49,7 +50,6 @@ function ProgressRing({ percent }: { percent: number }) {
 export function HomeScreen() {
   const { copy, vyaparState, setCity, progress, setVyaparState, setMessages, navigate } = useApp();
   const { t, x } = copy;
-  const { status, showSignIn } = useAuth();
   const city = vyaparState.user_profile.city;
 
   const chooseMode = (mode: Mode) => {
@@ -61,13 +61,15 @@ export function HomeScreen() {
   return (
     <div className="space-y-5">
       {/* Hero */}
-      <motion.section {...rise(0)} className="brand-gradient relative overflow-hidden rounded-[28px] p-5 text-white shadow-[0_24px_50px_-24px_rgba(11,107,58,0.7)]">
+      <motion.section {...rise(0)} className="brand-gradient relative overflow-hidden rounded-[28px] p-5 text-white shadow-[0_24px_50px_-24px_rgba(11,107,58,0.7)] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] lg:items-center lg:gap-8 lg:p-8">
         <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-16 -left-8 h-40 w-40 rounded-full bg-saffron/25 blur-2xl" />
-        <p className="relative text-[11px] font-bold uppercase tracking-[0.22em] text-white/75">VyaparSaathi City</p>
-        <h1 className="relative mt-2 text-[28px] font-extrabold leading-[1.1] tracking-tight">{t.welcome}</h1>
-        <p className="relative mt-2 text-sm leading-relaxed text-white/85">{t.welcomeDescription}</p>
-        <div className="relative mt-4 overflow-hidden rounded-2xl bg-white/90">
+        <div className="relative">
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-white/75">VyaparSaathi City</p>
+          <h1 className="mt-2 text-[28px] font-extrabold leading-[1.1] tracking-tight lg:text-[36px]">{t.welcome}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-white/85 lg:text-base">{t.welcomeDescription}</p>
+        </div>
+        <div className="relative mt-4 overflow-hidden rounded-2xl bg-white/90 lg:mt-0">
           {/* eslint-disable-next-line @next/next/no-img-element -- local SVG illustration */}
           <img src="/illustrations/hero-stall.svg" alt="" width={640} height={360} className="float block h-auto w-full" />
         </div>
@@ -139,16 +141,16 @@ export function HomeScreen() {
       {/* Tools */}
       <motion.div {...rise(0.22)}>
         <p className="mb-3 px-1 text-xs font-bold uppercase tracking-[0.18em] text-muted">{x.quickTools}</p>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-1 sm:gap-2">
           {tiles.map((tile) => (
             <motion.button
               key={tile.screen}
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={() => navigate(tile.screen)}
-              className="flex flex-col items-center gap-2 rounded-2xl p-2 text-center"
+              className="flex flex-col items-center gap-2 rounded-2xl p-1 text-center sm:p-2"
             >
-              <span className={clsx("grid h-14 w-14 place-items-center rounded-2xl shadow-sm", tile.tone)}>
+              <span className={clsx("grid h-12 w-12 place-items-center rounded-2xl shadow-sm sm:h-14 sm:w-14", tile.tone)}>
                 <Icon name={tile.icon} filled className="text-[26px]" />
               </span>
               <span className="text-[11px] font-semibold leading-tight">{tile.label(copy)}</span>
@@ -189,13 +191,9 @@ export function HomeScreen() {
         <Icon name="chevron_right" className="text-coral" />
       </motion.button>
 
-      {status === "guest" && (
-        <button type="button" onClick={showSignIn} className="flex w-full items-center gap-3 rounded-3xl border border-dashed border-accent/50 bg-surface px-4 py-3.5 text-left text-sm">
-          <Icon name="cloud_off" className="text-muted" />
-          <span className="flex-1"><span className="block font-semibold">{x.guestTitle}</span><span className="text-xs text-muted">{x.signIn} / {x.signUp}</span></span>
-          <Icon name="chevron_right" className="text-accent" />
-        </button>
-      )}
+      <motion.div {...rise(0.38)}>
+        <ReviewsSection compact />
+      </motion.div>
 
       <Notice>{t.sampleNotice}</Notice>
     </div>

@@ -2,8 +2,8 @@
   "datasets": {
     "pois": {
       "file": "business_pois.csv",
-      "rows": 32307,
-      "sha256": "2c696c942f22da6f20e43e4dc675bd40be977a48784343919ea7f85f822dacc3",
+      "rows": 89777,
+      "sha256": "96aeb9eb7a018310169513e5f897a763bcb02af93ba6ca0612750173ae523fe5",
       "columns": [
         "record_id",
         "city",
@@ -22,38 +22,150 @@
         "license",
         "data_kind"
       ],
-      "missing_values": {
-        "record_id": 0,
-        "city": 0,
-        "name": 2071,
-        "category": 0,
-        "category_kind": 0,
-        "latitude": 0,
-        "longitude": 0,
-        "opening_hours": 29221,
-        "cuisine": 28159,
-        "wheelchair": 29925,
-        "osm_version": 0,
-        "source_updated_at": 0,
-        "retrieved_at_utc": 0,
-        "source_url": 0,
-        "license": 0,
-        "data_kind": 0
-      },
       "sources": [
         {
           "city": "bengaluru",
-          "url": "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A150%5D%3B%28nwr%5B%22shop%22%5D%2812.75%2C77.35%2C13.20%2C77.85%29%3Bnwr%5B%22amenity%22~%22restaurant%7Ccafe%7Cfast_food%7Cmarketplace%7Cbank%7Cschool%7Ccollege%7Chospital%7Cpharmacy%22%5D%2812.75%2C77.35%2C13.20%2C77.85%29%3B%29%3Bout+center+meta%3B",
+          "part": "shops",
+          "endpoint": "https://overpass.kumi.systems/api/interpreter",
           "bbox": "12.75,77.35,13.20,77.85",
-          "source_timestamp": "2026-11-09T05:52:44Z",
-          "query": "[out:json][timeout:150];(nwr[\"shop\"](12.75,77.35,13.20,77.85);nwr[\"amenity\"~\"restaurant|cafe|fast_food|marketplace|bank|school|college|hospital|pharmacy\"](12.75,77.35,13.20,77.85););out center meta;"
+          "source_timestamp": "2026-05-31T22:37:44Z",
+          "query": "[out:json][timeout:180];(nwr[\"shop\"](12.75,77.35,13.20,77.85););out center meta;"
+        },
+        {
+          "city": "bengaluru",
+          "part": "amenities",
+          "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+          "bbox": "12.75,77.35,13.20,77.85",
+          "source_timestamp": "2026-11-16T16:18:50Z",
+          "query": "[out:json][timeout:180];(nwr[\"amenity\"~\"^(restaurant|cafe|fast_food|food_court|ice_cream|marketplace|bank|atm|school|college|university|hospital|clinic|doctors|dentist|pharmacy|bus_station|cinema|fuel)$\"](12.75,77.35,13.20,77.85););out center meta;"
+        },
+        {
+          "city": "bengaluru",
+          "part": "other",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "12.75,77.35,13.20,77.85",
+          "source_timestamp": "2026-11-16T16:19:48Z",
+          "query": "[out:json][timeout:180];(nwr[\"craft\"~\"^(tailor|shoemaker|carpenter|electrician|plumber|key_cutter|photographer|upholsterer)$\"](12.75,77.35,13.20,77.85);nwr[\"tourism\"~\"^(hotel|guest_house|hostel)$\"](12.75,77.35,13.20,77.85);nwr[\"office\"~\"^(company|it|coworking|government)$\"](12.75,77.35,13.20,77.85);nwr[\"railway\"~\"^(station|halt)$\"](12.75,77.35,13.20,77.85););out center meta;"
         },
         {
           "city": "pune",
-          "url": "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A150%5D%3B%28nwr%5B%22shop%22%5D%2818.35%2C73.65%2C18.75%2C74.05%29%3Bnwr%5B%22amenity%22~%22restaurant%7Ccafe%7Cfast_food%7Cmarketplace%7Cbank%7Cschool%7Ccollege%7Chospital%7Cpharmacy%22%5D%2818.35%2C73.65%2C18.75%2C74.05%29%3B%29%3Bout+center+meta%3B",
+          "part": "shops",
+          "endpoint": "https://overpass-api.de/api/interpreter",
           "bbox": "18.35,73.65,18.75,74.05",
-          "source_timestamp": "2026-11-09T05:52:44Z",
-          "query": "[out:json][timeout:150];(nwr[\"shop\"](18.35,73.65,18.75,74.05);nwr[\"amenity\"~\"restaurant|cafe|fast_food|marketplace|bank|school|college|hospital|pharmacy\"](18.35,73.65,18.75,74.05););out center meta;"
+          "source_timestamp": "2026-11-16T16:20:52Z",
+          "query": "[out:json][timeout:180];(nwr[\"shop\"](18.35,73.65,18.75,74.05););out center meta;"
+        },
+        {
+          "city": "pune",
+          "part": "amenities",
+          "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+          "bbox": "18.35,73.65,18.75,74.05",
+          "source_timestamp": "2026-11-16T16:27:06Z",
+          "query": "[out:json][timeout:180];(nwr[\"amenity\"~\"^(restaurant|cafe|fast_food|food_court|ice_cream|marketplace|bank|atm|school|college|university|hospital|clinic|doctors|dentist|pharmacy|bus_station|cinema|fuel)$\"](18.35,73.65,18.75,74.05););out center meta;"
+        },
+        {
+          "city": "pune",
+          "part": "other",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "18.35,73.65,18.75,74.05",
+          "source_timestamp": "2026-11-16T16:28:04Z",
+          "query": "[out:json][timeout:180];(nwr[\"craft\"~\"^(tailor|shoemaker|carpenter|electrician|plumber|key_cutter|photographer|upholsterer)$\"](18.35,73.65,18.75,74.05);nwr[\"tourism\"~\"^(hotel|guest_house|hostel)$\"](18.35,73.65,18.75,74.05);nwr[\"office\"~\"^(company|it|coworking|government)$\"](18.35,73.65,18.75,74.05);nwr[\"railway\"~\"^(station|halt)$\"](18.35,73.65,18.75,74.05););out center meta;"
+        },
+        {
+          "city": "mumbai",
+          "part": "shops",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "18.89,72.77,19.28,72.99",
+          "source_timestamp": "2026-12-01T12:37:44Z",
+          "query": "[out:json][timeout:180];(nwr[\"shop\"](18.89,72.77,19.28,72.99););out center meta;"
+        },
+        {
+          "city": "mumbai",
+          "part": "amenities",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "18.89,72.77,19.28,72.99",
+          "source_timestamp": "2026-12-01T12:38:46Z",
+          "query": "[out:json][timeout:180];(nwr[\"amenity\"~\"^(restaurant|cafe|fast_food|food_court|ice_cream|marketplace|bank|atm|school|college|university|hospital|clinic|doctors|dentist|pharmacy|bus_station|cinema|fuel)$\"](18.89,72.77,19.28,72.99););out center meta;"
+        },
+        {
+          "city": "mumbai",
+          "part": "other",
+          "endpoint": "https://overpass.kumi.systems/api/interpreter",
+          "bbox": "18.89,72.77,19.28,72.99",
+          "source_timestamp": "2026-07-28T02:16:18Z",
+          "query": "[out:json][timeout:180];(nwr[\"craft\"~\"^(tailor|shoemaker|carpenter|electrician|plumber|key_cutter|photographer|upholsterer)$\"](18.89,72.77,19.28,72.99);nwr[\"tourism\"~\"^(hotel|guest_house|hostel)$\"](18.89,72.77,19.28,72.99);nwr[\"office\"~\"^(company|it|coworking|government)$\"](18.89,72.77,19.28,72.99);nwr[\"railway\"~\"^(station|halt)$\"](18.89,72.77,19.28,72.99););out center meta;"
+        },
+        {
+          "city": "delhi",
+          "part": "shops",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "28.50,76.98,28.75,77.33",
+          "source_timestamp": "2026-12-01T12:44:51Z",
+          "query": "[out:json][timeout:180];(nwr[\"shop\"](28.50,76.98,28.75,77.33););out center meta;"
+        },
+        {
+          "city": "delhi",
+          "part": "amenities",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "28.50,76.98,28.75,77.33",
+          "source_timestamp": "2026-12-01T12:45:49Z",
+          "query": "[out:json][timeout:180];(nwr[\"amenity\"~\"^(restaurant|cafe|fast_food|food_court|ice_cream|marketplace|bank|atm|school|college|university|hospital|clinic|doctors|dentist|pharmacy|bus_station|cinema|fuel)$\"](28.50,76.98,28.75,77.33););out center meta;"
+        },
+        {
+          "city": "delhi",
+          "part": "other",
+          "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+          "bbox": "28.50,76.98,28.75,77.33",
+          "source_timestamp": "2026-12-01T12:50:52Z",
+          "query": "[out:json][timeout:180];(nwr[\"craft\"~\"^(tailor|shoemaker|carpenter|electrician|plumber|key_cutter|photographer|upholsterer)$\"](28.50,76.98,28.75,77.33);nwr[\"tourism\"~\"^(hotel|guest_house|hostel)$\"](28.50,76.98,28.75,77.33);nwr[\"office\"~\"^(company|it|coworking|government)$\"](28.50,76.98,28.75,77.33);nwr[\"railway\"~\"^(station|halt)$\"](28.50,76.98,28.75,77.33););out center meta;"
+        },
+        {
+          "city": "hyderabad",
+          "part": "shops",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "17.30,78.35,17.55,78.60",
+          "source_timestamp": "2026-12-01T12:59:57Z",
+          "query": "[out:json][timeout:180];(nwr[\"shop\"](17.30,78.35,17.55,78.60););out center meta;"
+        },
+        {
+          "city": "hyderabad",
+          "part": "amenities",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "17.30,78.35,17.55,78.60",
+          "source_timestamp": "2026-12-01T12:59:57Z",
+          "query": "[out:json][timeout:180];(nwr[\"amenity\"~\"^(restaurant|cafe|fast_food|food_court|ice_cream|marketplace|bank|atm|school|college|university|hospital|clinic|doctors|dentist|pharmacy|bus_station|cinema|fuel)$\"](17.30,78.35,17.55,78.60););out center meta;"
+        },
+        {
+          "city": "hyderabad",
+          "part": "other",
+          "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+          "bbox": "17.30,78.35,17.55,78.60",
+          "source_timestamp": "2026-12-01T13:07:05Z",
+          "query": "[out:json][timeout:180];(nwr[\"craft\"~\"^(tailor|shoemaker|carpenter|electrician|plumber|key_cutter|photographer|upholsterer)$\"](17.30,78.35,17.55,78.60);nwr[\"tourism\"~\"^(hotel|guest_house|hostel)$\"](17.30,78.35,17.55,78.60);nwr[\"office\"~\"^(company|it|coworking|government)$\"](17.30,78.35,17.55,78.60);nwr[\"railway\"~\"^(station|halt)$\"](17.30,78.35,17.55,78.60););out center meta;"
+        },
+        {
+          "city": "chennai",
+          "part": "shops",
+          "endpoint": "https://overpass-api.de/api/interpreter",
+          "bbox": "12.95,80.15,13.15,80.32",
+          "source_timestamp": "2026-12-01T13:08:06Z",
+          "query": "[out:json][timeout:180];(nwr[\"shop\"](12.95,80.15,13.15,80.32););out center meta;"
+        },
+        {
+          "city": "chennai",
+          "part": "amenities",
+          "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+          "bbox": "12.95,80.15,13.15,80.32",
+          "source_timestamp": "2026-12-01T13:15:07Z",
+          "query": "[out:json][timeout:180];(nwr[\"amenity\"~\"^(restaurant|cafe|fast_food|food_court|ice_cream|marketplace|bank|atm|school|college|university|hospital|clinic|doctors|dentist|pharmacy|bus_station|cinema|fuel)$\"](12.95,80.15,13.15,80.32););out center meta;"
+        },
+        {
+          "city": "chennai",
+          "part": "other",
+          "endpoint": "https://overpass.private.coffee/api/interpreter",
+          "bbox": "12.95,80.15,13.15,80.32",
+          "source_timestamp": "2026-07-28T02:16:18Z",
+          "query": "[out:json][timeout:180];(nwr[\"craft\"~\"^(tailor|shoemaker|carpenter|electrician|plumber|key_cutter|photographer|upholsterer)$\"](12.95,80.15,13.15,80.32);nwr[\"tourism\"~\"^(hotel|guest_house|hostel)$\"](12.95,80.15,13.15,80.32);nwr[\"office\"~\"^(company|it|coworking|government)$\"](12.95,80.15,13.15,80.32);nwr[\"railway\"~\"^(station|halt)$\"](12.95,80.15,13.15,80.32););out center meta;"
         }
       ],
       "unique_key": "record_id",
@@ -104,7 +216,7 @@
           "end_date": "2026-11-02",
           "units": {
             "time": "iso8601",
-            "temperature_2m": "\u00b0C",
+            "temperature_2m": "°C",
             "relative_humidity_2m": "%",
             "precipitation": "mm",
             "wind_speed_10m": "km/h"
@@ -117,7 +229,7 @@
           "end_date": "2026-11-02",
           "units": {
             "time": "iso8601",
-            "temperature_2m": "\u00b0C",
+            "temperature_2m": "°C",
             "relative_humidity_2m": "%",
             "precipitation": "mm",
             "wind_speed_10m": "km/h"
@@ -129,5 +241,5 @@
       "limitations": "ERA5 model reanalysis, not a street sensor or live sales observation. Weather grid coordinates differ from the requested city center."
     }
   },
-  "generated_at_utc": "2026-11-09T05:54:17.487243+00:00"
+  "generated_at_utc": "2026-12-01T12:38:29.940Z"
 }

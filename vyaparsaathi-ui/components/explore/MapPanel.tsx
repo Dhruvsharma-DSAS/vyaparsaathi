@@ -18,7 +18,7 @@ type PlacesResponse = { places: MapPlace[]; inView: number; cityTotal: number; s
 const nf = (value: number) => value.toLocaleString("en-IN");
 
 export function MapPanel() {
-  const { copy, vyaparState } = useApp();
+  const { copy, vyaparState, mapFocus } = useApp();
   const { t, x } = copy;
   const city = vyaparState.user_profile.city;
   const [result, setResult] = useState<{ city: string; data: MapPayload | null; error: string } | null>(null);
@@ -130,7 +130,7 @@ export function MapPanel() {
             </p>
           </div>
         )}
-        {data && <LeafletMap data={data} layers={layers} places={places} selected={selected} onSelect={onSelect} labels={labels} onViewChange={onViewChange} focus={focus} />}
+        {data && <LeafletMap data={data} layers={layers} places={places} selected={selected} onSelect={onSelect} labels={labels} onViewChange={onViewChange} focus={focus ?? mapFocus} you={mapFocus} />}
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2 px-1 text-xs text-muted">
           {legend.map((label) => (
             <li key={label} className="flex items-center gap-1.5">

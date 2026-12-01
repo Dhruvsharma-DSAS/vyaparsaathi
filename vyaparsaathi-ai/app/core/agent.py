@@ -96,9 +96,28 @@ def build_providers() -> list[Provider]:
 providers = build_providers()
 
 
-async def invoke_with_fallback(role: str, template: str, variables: dict):
-    """Try each configured provider in order; return (text, provider name) or (None, None)."""
-    for provider in providers:
+async def _invoke_huggingface(template: str, variables: dict) -> str | None:
+    """Optional Hugging Face chat model (CHAT_PROVIDER=huggingface and "chat" in HF_FEATURES)."""
+    from app.hf import client as hf_client, config as hf_config
+
+    prompt = ChatPromptTemplate.from_template(template).format(**variables)
+    response = await asyncio.to_thread(hf_client.chat, [{"role": "user", "content": prompt}], hf_config.chat_model())
+    return _response_text(response.choices[0].message.content or "")
+
+
+async def invoke_with_fallback(role: str, template: str, variables: dict, prefer: str | None = None):
+    """Try each configured provider in order (optionally `prefer` first); return (text, provider name) or (None, None)."""
+    from app.hf import config as hf_config
+
+    if prefer is None and hf_config.chat_provider() == "huggingface":
+        try:
+            text = await _invoke_huggingface(template, variables)
+            if text:
+                return text, "huggingface"
+        except Exception as error:
+            print(f"huggingface {role} failed; falling back to the default providers: {type(error).__name__}")
+    ordered = sorted(providers, key=lambda provider: provider.name != prefer) if prefer else providers
+    for provider in ordered:
         try:
             response = await provider.invoke(role, template, variables)
             text = _response_text(response.content)
@@ -108,52 +127,68 @@ async def invoke_with_fallback(role: str, template: str, variables: dict):
             print(f"{provider.name} {role} failed; trying the next provider: {error}")
     return None, None
 
-EXTRACT_PROMPT = """You extract explicit facts for a city small-business planning app.
-Update only values that the user stated. Never guess or infer a number, city, area, business,
-skill, work time, or loan preference. Keep existing values when the user did not change them.
-Use empty lists for `skills` and `assets`. Put other details in `business_context.additional_details`.
+RESPOND_PROMPT = """You are VyaparSaathi, a friendly business-planning advisor for small sellers in Indian cities.
+Reply in {language} only (Hinglish = Hindi written in English letters, mixed with English words, the way people type in chat). Be brief (max 90 words), warm and practical. End with one clear question.
 
-Current State:
-{current_state}
+Profile (only known fields): {profile}
+Missing detail to ask about next: {next_topic}
+Nearby (from the user's shared location, real map data): {context}
+Recent chat: {history}
+User: "{message}"
 
-User Message:
-"{user_message}"
+Rules: never invent prices, local facts or loan approval; call estimates estimates. Use the Nearby facts when the
+user asks about their area. Suggest app screens with actions when helpful.
 
-Return ONLY valid JSON matching this schema:
-{{
-    "user_profile": {{"language": null, "city": null, "district": null, "available_capital": null, "skills": [], "assets": [], "working_hours": null, "loan_needed": null}},
-    "business_context": {{"mode": null, "category": null, "business_name": null, "candidate_zones": [], "competitor_count": null, "supply_distance_km": null, "daily_input_cost": null, "additional_details": {{}}}},
-    "financial_evaluation": {{"total_project_cost": null, "startup_cost": null, "unit_cost": null, "selling_price": null, "fixed_monthly_cost": null, "expected_daily_units": null, "funding_gap": null, "margin_money_10pct": null, "loan_required_90pct": null, "loan_required": null, "break_even_units_per_day": null, "scheme_matched": null, "estimated_monthly_emi": null, "estimated_monthly_profit": null, "break_even_days": null}}
-}}
+Return ONLY JSON:
+{{"updates": {{"user_profile": {{}}, "business_context": {{}}}},
+ "reply": "text",
+ "actions": [{{"type": "open", "screen": "explore|money|plan|pitch|advisor|home", "label": "short label"}},
+             {{"type": "map", "label": "short label"}},
+             {{"type": "link", "label": "short label", "url": "https://..."}}]}}
+"updates" holds only facts the user stated now (city, available_capital, skills, working_hours, loan_needed,
+mode, business_name, candidate_zones). Use at most 3 actions; links only to official government or bank sites.
 """
 
-SPEAK_PROMPT = """You are VyaparSaathi City, a practical, empathetic business-planning advisor
-for small businesses in Indian cities.
+ALLOWED_SCREENS = {"explore", "money", "plan", "pitch", "advisor", "home"}
+ALLOWED_LINK_SUFFIXES = (".gov.in", ".nic.in", "mudra.org.in", "pmsvanidhi.mohua.gov.in", "fssai.gov.in", "openstreetmap.org", "sidbi.in", "standupmitra.in", "kviconline.gov.in")
 
-CRITICAL: Respond entirely in {language}. Do not use English unless English was requested.
 
-Profile:
-{state_json}
+def _compact(value):
+    """Drops empty values so the prompt carries only what is known (fewer tokens)."""
+    if isinstance(value, dict):
+        out = {key: _compact(item) for key, item in value.items()}
+        return {key: item for key, item in out.items() if item not in (None, "", [], {})}
+    if isinstance(value, list):
+        return [_compact(item) for item in value if item not in (None, "", [], {})]
+    return value
 
-Conversation:
-{chat_history}
 
-The user just said: "{user_message}"
-Your next task: {target_topic}
+def _safe_actions(raw) -> list[dict]:
+    actions = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        kind, label = item.get("type"), str(item.get("label") or "").strip()[:40]
+        if kind == "open" and item.get("screen") in ALLOWED_SCREENS and label:
+            actions.append({"type": "open", "screen": item["screen"], "label": label})
+        elif kind == "map" and label:
+            actions.append({"type": "map", "label": label})
+        elif kind == "link" and label and isinstance(item.get("url"), str):
+            url = item["url"].strip()
+            host = url.split("/")[2].lower() if url.startswith("https://") and url.count("/") >= 2 else ""
+            if host and any(host == suffix.lstrip(".") or host.endswith(suffix) for suffix in ALLOWED_LINK_SUFFIXES):
+                actions.append({"type": "link", "label": label, "url": url})
+    return actions[:3]
 
-Rules:
-- Ask only the requested onboarding question until the profile is complete.
-- In Discover mode, do not ask the user to choose a business; they need help finding an idea.
-- Never calculate money, invent local market facts, promise profit, or say a user is eligible for a loan.
-- Call estimates estimates and sample data sample data.
-- After onboarding, answer the user's immediate question briefly and point them to the relevant app area:
-  Explore has local market samples, busy-hour guidance, weather, and ground checks;
-  My plan has cost estimates, preliminary scheme matches, licence checks, and the 7-day pilot.
-- Explain that the app's calculations are estimates, scheme details need official verification,
-  and offline saved information may be stale. Do not claim to have live maps or local headlines.
-- Ask at most one short follow-up question when it helps the user choose a next step.
-- Keep it short, acknowledge the user's message, and end with one clear question.
-"""
+
+def _parse_json_object(text: str) -> dict:
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError("No JSON object in reply")
+    data = json.loads(text[start:end + 1])
+    if not isinstance(data, dict):
+        raise ValueError("Reply is not a JSON object")
+    return data
 
 
 def _merge_state_values(existing, extracted):
@@ -200,54 +235,47 @@ async def process_chat_message(
     current_state: VyaparState,
     user_message: str,
     chat_history: list,
+    context: str | None = None,
+    reply_language: str | None = None,
 ) -> dict:
-    state_dict = current_state.model_dump()
-    extracted_state = None
-
-    extraction_text, _ = await invoke_with_fallback("extract", EXTRACT_PROMPT, {
-        "current_state": json.dumps(state_dict),
-        "user_message": user_message,
-    })
-    if extraction_text:
-        try:
-            extracted_state = _parse_extraction(extraction_text)
-        except (ValueError, json.JSONDecodeError) as error:
-            print(f"AI extraction was not valid JSON; using rule-based extraction: {error}")
-
-    try:
-        if extracted_state is None:
-            updated_state = rule_based_extraction(current_state, user_message)
-        else:
-            merged_state = _merge_state_values(state_dict, extracted_state)
-            profile = merged_state.get("user_profile") or {}
-            profile["language"] = (state_dict.get("user_profile") or {}).get("language")
-            merged_state["user_profile"] = profile
-            updated_state = VyaparState(**merged_state)
-    except (TypeError, ValueError, KeyError) as error:
-        print(f"State extraction could not be applied; retaining the current profile: {error}")
-        updated_state = current_state
-
+    """One AI call per message: profile updates, the reply and suggested actions together."""
+    # Cheap keyword extraction first, so obvious facts (city, amount, business) never depend on the AI.
+    updated_state = rule_based_extraction(current_state, user_message)
+    state_dict = updated_state.model_dump()
+    language = (state_dict.get("user_profile") or {}).get("language") or "English"
+    prompt_language = reply_language or language
     next_field = next_profile_field(updated_state)
-    language = (
-        updated_state.user_profile.language
-        if updated_state.user_profile and updated_state.user_profile.language
-        else "English"
-    )
-    response_text, _ = await invoke_with_fallback("speak", SPEAK_PROMPT, {
-        "language": language,
-        "state_json": updated_state.model_dump_json(),
-        "user_message": user_message,
-        "target_topic": (
-            f"Ask about the missing {next_field} profile detail."
-            if next_field
-            else "Ask which planning area the user wants to explore first."
-        ),
-        "chat_history": json.dumps(chat_history[-10:]),
-    })
-    if not response_text:
-        response_text = localized_question(next_field, language, updated_state)
+    history = [
+        f"{'User' if item.get('role') == 'user' else 'Saathi'}: {str(item.get('text', ''))[:240]}"
+        for item in chat_history[-6:] if isinstance(item, dict)
+    ]
 
-    return {"updated_state": updated_state, "response_text": response_text}
+    text, _ = await invoke_with_fallback("speak", RESPOND_PROMPT, {
+        "language": prompt_language,
+        "profile": json.dumps(_compact(state_dict), ensure_ascii=False, separators=(",", ":"))[:1500],
+        "next_topic": next_field or "none - help with what they ask, or suggest the next planning step",
+        "context": (context or "not shared")[:900],
+        "history": " | ".join(history) or "none",
+        "message": user_message[:600],
+    })
+
+    reply, actions = "", []
+    if text:
+        try:
+            data = _parse_json_object(text)
+            reply = str(data.get("reply") or "").strip()
+            actions = _safe_actions(data.get("actions"))
+            updates = data.get("updates")
+            if isinstance(updates, dict):
+                merged = _merge_state_values(state_dict, {key: updates[key] for key in ("user_profile", "business_context") if isinstance(updates.get(key), dict)})
+                merged.setdefault("user_profile", {})["language"] = language
+                updated_state = VyaparState(**merged)
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as error:
+            print(f"AI reply was not valid JSON; using it as plain text: {error}")
+            reply = text.strip()
+    if not reply:
+        reply = localized_question(next_profile_field(updated_state), language, updated_state)
+    return {"updated_state": updated_state, "response_text": reply, "actions": actions}
 
 
 def _is_translation_error(text: str) -> bool:
@@ -288,7 +316,8 @@ async def _translate_with_ai(texts: list[str], language: str) -> list[str] | Non
     """One request for the whole transcript through Gemini/Groq; None if no provider manages it."""
     if not providers:
         return None
-    text, provider = await invoke_with_fallback("extract", TRANSLATE_PROMPT, {
+    # Groq is usually much faster for this short, mechanical task.
+    text, provider = await invoke_with_fallback("extract", TRANSLATE_PROMPT, prefer="groq", variables={
         "language": language,
         "count": len(texts),
         "items": json.dumps(texts, ensure_ascii=False),

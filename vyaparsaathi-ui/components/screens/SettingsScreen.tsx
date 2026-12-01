@@ -1,6 +1,8 @@
 "use client";
 
 import { clsx } from "clsx";
+import { InstallCards } from "@/components/InstallCards";
+import { ReviewsSection } from "@/components/ReviewsSection";
 import { Button, Card, CardTitle, Notice, PageHeader } from "@/components/ui";
 import { languageOptions } from "@/lib/i18n";
 import type { Theme } from "@/lib/types";
@@ -12,7 +14,7 @@ type DataSummary = { tables: Array<{ label: string; rows: number }> };
 
 export function SettingsScreen() {
   const { copy, theme, setTheme, language, changeLanguage, resetAll, exportData, syncState, languageStatus } = useApp();
-  const { user, signOut, status, showSignIn } = useAuth();
+  const { user, signOut } = useAuth();
   const [summary, setSummary] = useState<DataSummary | null>(null);
 
   useEffect(() => {
@@ -41,12 +43,6 @@ export function SettingsScreen() {
     <div className="space-y-5">
       <PageHeader eyebrow="VyaparSaathi City" title={x.navSettings} sub={x.dataPrivacy} />
       <div className="space-y-4">
-        {status === "guest" && (
-          <Card className="border-accent/40 bg-accent-soft/40">
-            <CardTitle icon="person" title={x.guestTitle} sub={x.guestNote} />
-            <Button icon="login" onClick={showSignIn}>{x.signIn} / {x.signUp}</Button>
-          </Card>
-        )}
         {user && (
           <Card>
             <CardTitle icon="account_circle" title={user.name} sub={`${x.signedInAs} ${user.email}`}
@@ -54,6 +50,7 @@ export function SettingsScreen() {
             <Button variant="outline" icon="logout" onClick={() => void signOut()}>{x.signOut}</Button>
           </Card>
         )}
+        <InstallCards />
         <Card>
           <CardTitle icon="palette" title={x.theme} />
           <div className="grid grid-cols-2 gap-3">
@@ -99,6 +96,7 @@ export function SettingsScreen() {
           <p className="mt-3 text-xs text-muted">© OpenStreetMap contributors (ODbL) · ERA5 via Open-Meteo (CC-BY-4.0)</p>
         </Card>
       )}
+      <ReviewsSection />
       <Notice>{copy.t.sampleNotice}</Notice>
     </div>
   );

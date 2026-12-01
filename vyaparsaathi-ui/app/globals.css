@@ -217,3 +217,16 @@ textarea:focus-visible { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   .loading-bar, .translating-bubble { animation: none; }
 }
+
+/* "You are here" marker with a soft pulse. */
+.you-pin { display: block; width: 22px; height: 22px; border-radius: 9999px; background: #2f80ed; border: 3px solid #fff; box-shadow: 0 0 0 0 rgba(47, 128, 237, 0.55); animation: you-pulse 1.8s ease-out infinite; }
+@keyframes you-pulse { 0% { box-shadow: 0 0 0 0 rgba(47,128,237,.55); } 100% { box-shadow: 0 0 0 18px rgba(47,128,237,0); } }
+@media (prefers-reduced-motion: reduce) { .you-pin { animation: none; } }
+
+/* Skeleton shimmer for loading screens. */
+.skeleton {
+  background-image: linear-gradient(90deg, var(--surface-2) 25%, color-mix(in srgb, var(--surface-2) 55%, var(--surface)) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

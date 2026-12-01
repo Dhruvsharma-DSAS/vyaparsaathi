@@ -335,12 +335,17 @@ model User {
   id            String    @id @default(cuid())
   name          String
   email         String    @unique
-  passwordHash  String
+  /// Null for accounts that only sign in with Google.
+  passwordHash  String?
+  /// Google account id ("sub") when signed in with Google.
+  googleId      String?   @unique
+  avatarUrl     String?
   createdAt     DateTime  @default(now())
   /// The user's saved plan (same shape the app keeps in browser storage).
   plan          Json?
   planUpdatedAt DateTime?
   sessions      Session[]
+  review        Review?
 }
 
 /// A signed-in browser. The cookie holds a random token; only its SHA-256 hash is stored here.
@@ -350,6 +355,22 @@ model Session {
   userId    String
   createdAt DateTime @default(now())
   expiresAt DateTime
+  /// false = ends when the browser closes ("Keep me signed in" unticked)
+  remember  Boolean  @default(true)
 
   @@index([userId])
+}
+
+/// App reviews written by signed-in users (one per user; editing replaces it).
+model Review {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String
+  city      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
 }

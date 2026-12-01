@@ -1,34 +1,34 @@
 "use client";
 
 import { MotionConfig, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useState, useSyncExternalStore, type ComponentType } from "react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { AdvisorScreen } from "@/components/screens/AdvisorScreen";
-import { ExploreScreen } from "@/components/screens/ExploreScreen";
+import { ScreenSkeleton, Splash } from "@/components/brand";
 import { HomeScreen } from "@/components/screens/HomeScreen";
-import { MoneyScreen } from "@/components/screens/MoneyScreen";
-import { PitchScreen } from "@/components/screens/PitchScreen";
-import { PlanScreen } from "@/components/screens/PlanScreen";
-import { SettingsScreen } from "@/components/screens/SettingsScreen";
 import { AppShell } from "@/components/shell/AppShell";
-import { Icon } from "@/components/ui";
+import { PhoneFrame, isEmbedded, phonePreviewEnabled } from "@/components/shell/PhoneFrame";
 import type { Screen } from "@/lib/types";
 import { AppProvider, useApp } from "@/state/AppProvider";
 import { AuthProvider, useAuth } from "@/state/AuthProvider";
 
-/** Screen id → component. Adding a screen means one line here and one nav item in lib/config.ts. */
-const screens: Record<Screen, () => React.ReactElement> = {
+// Each screen is its own bundle, so the first load only ships Home.
+const load = <T,>(loader: () => Promise<T>, pick: (module: T) => ComponentType) =>
+  dynamic(() => loader().then(pick), { loading: () => <ScreenSkeleton /> });
+
+const screens: Record<Screen, ComponentType> = {
   home: HomeScreen,
-  advisor: AdvisorScreen,
-  explore: ExploreScreen,
-  money: MoneyScreen,
-  plan: PlanScreen,
-  pitch: PitchScreen,
-  settings: SettingsScreen,
+  advisor: load(() => import("@/components/screens/AdvisorScreen"), (m) => m.AdvisorScreen),
+  explore: load(() => import("@/components/screens/ExploreScreen"), (m) => m.ExploreScreen),
+  money: load(() => import("@/components/screens/MoneyScreen"), (m) => m.MoneyScreen),
+  plan: load(() => import("@/components/screens/PlanScreen"), (m) => m.PlanScreen),
+  pitch: load(() => import("@/components/screens/PitchScreen"), (m) => m.PitchScreen),
+  studio: load(() => import("@/components/screens/StudioScreen"), (m) => m.StudioScreen),
+  settings: load(() => import("@/components/screens/SettingsScreen"), (m) => m.SettingsScreen),
 };
 
 /** Order used to decide whether a screen slides in from the left or the right. */
-const order: Screen[] = ["home", "advisor", "explore", "plan", "money", "pitch", "settings"];
+const order: Screen[] = ["home", "advisor", "explore", "plan", "money", "pitch", "studio", "settings"];
 
 function CurrentScreen() {
   const { screen, hydrated } = useApp();
@@ -37,9 +37,18 @@ function CurrentScreen() {
   if (history.current !== screen) setHistory({ current: screen, previous: history.current });
   const direction = order.indexOf(screen) >= order.indexOf(history.previous) ? 1 : -1;
 
-  if (!hydrated) {
-    return <div className="h-64 animate-pulse rounded-3xl bg-surface-2" role="status" aria-label="Loading" />;
-  }
+  // After the first screen shows, quietly fetch the others so switching is instant.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 1200));
+    idle(() => {
+      void import("@/components/screens/AdvisorScreen");
+      void import("@/components/screens/ExploreScreen");
+      void import("@/components/screens/MoneyScreen");
+      void import("@/components/screens/PlanScreen");
+    });
+  }, []);
+
+  if (!hydrated) return <ScreenSkeleton />;
   const ScreenComponent = screens[screen];
   // Enter-only transition: the new screen mounts at once, so it can never wait on an exit animation.
   return (
@@ -54,24 +63,13 @@ function CurrentScreen() {
   );
 }
 
-function Splash() {
-  return (
-    <div className="mx-auto grid min-h-screen max-w-md place-items-center bg-bg">
-      <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }} className="text-center">
-        <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-accent text-accent-ink shadow-lg"><Icon name="storefront" filled className="text-[32px]" /></span>
-        <p className="mt-3 font-bold">VyaparSaathi City</p>
-      </motion.div>
-    </div>
-  );
-}
-
 function Gate() {
   const { status, user } = useAuth();
   if (status === "loading") return <Splash />;
-  if (status === "signed-out" || (!user && status !== "guest")) return <AuthScreen />;
+  if (!user) return <AuthScreen />;
   return (
-    // key: a different account (or guest) always starts from its own saved plan
-    <AppProvider key={user?.id ?? "guest"}>
+    // key: a different account always starts from its own saved plan
+    <AppProvider key={user.id}>
       <AppShell>
         <CurrentScreen />
       </AppShell>
@@ -79,13 +77,19 @@ function Gate() {
   );
 }
 
+const subscribeNothing = () => () => {};
+
 export default function VyaparSaathiCityApp() {
+  // Phone preview (Settings → App look test): on a laptop, show the app inside a phone frame.
+  const framed = useSyncExternalStore(subscribeNothing, () => phonePreviewEnabled() && !isEmbedded() && window.innerWidth >= 900, () => false);
+
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
   }, []);
 
+  if (framed) return <PhoneFrame />;
   return (
     <MotionConfig reducedMotion="user">
       <AuthProvider>

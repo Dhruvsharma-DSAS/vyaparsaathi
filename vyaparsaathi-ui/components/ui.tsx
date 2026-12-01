@@ -213,7 +213,7 @@ export function Banner({ src, alt, children }: { src: string; alt: string; child
       className="relative mt-4 overflow-hidden rounded-2xl border border-line/60 bg-accent-soft"
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- small local SVG, no optimisation needed */}
-      <img src={src} alt={alt} className="block h-auto w-full" width={320} height={180} />
+      <img src={src} alt={alt} className="block h-auto w-full lg:mx-auto lg:h-56 lg:w-auto" width={320} height={180} />
       {children}
     </motion.figure>
   );

@@ -27,7 +27,14 @@ const USER_AGENT = "VyaparSaathi-data-refresh/1.0 (public OpenStreetMap snapshot
 export const CITY_BOXES: Record<string, string> = {
   bengaluru: "12.75,77.35,13.20,77.85",
   pune: "18.35,73.65,18.75,74.05",
+  mumbai: "18.89,72.77,19.28,72.99",
+  delhi: "28.50,76.98,28.75,77.33",
+  hyderabad: "17.30,78.35,17.55,78.60",
+  chennai: "12.95,80.15,13.15,80.32",
 };
+
+/** `npm run data:fetch -- mumbai,delhi` refreshes only those cities and keeps the others' rows. */
+const requested = (process.argv[2] ?? "").split(",").map((city) => city.trim()).filter(Boolean);
 
 const AMENITIES = [
   "restaurant", "cafe", "fast_food", "food_court", "ice_cream", "marketplace", "bank", "atm",
@@ -131,7 +138,8 @@ async function main() {
   const rows: Row[] = [];
   const seen = new Set<string>();
   const sources = [];
-  for (const [city, bbox] of Object.entries(CITY_BOXES)) {
+  const targets = Object.entries(CITY_BOXES).filter(([city]) => !requested.length || requested.includes(city));
+  for (const [city, bbox] of targets) {
     const fetched = await fetchCity(city, bbox);
     const elements = fetched.elements;
     sources.push(...fetched.sources);
@@ -153,10 +161,18 @@ async function main() {
     console.log(`${city}: ${rows.filter((row) => row.city === city).length} places`);
   }
   // Same safety check as the original collector: never replace good data with a partial download.
-  if (rows.length <= 10_000) throw new Error(`Only ${rows.length} places received; keeping the existing file.`);
+  const minimum = requested.length ? 1_000 * targets.length : 10_000;
+  if (rows.length <= minimum) throw new Error(`Only ${rows.length} places received; keeping the existing file.`);
 
-  const csv = toCsv(rows);
   const target = path.join(DATA_DIR, "business_pois.csv");
+  if (requested.length) {
+    // Keep every other city's rows from the current file.
+    const { parseCsv } = await import("./import-data");
+    const fetched = new Set(targets.map(([city]) => city));
+    const kept = parseCsv(readFileSync(target, "utf8")).filter((row) => !fetched.has(row.city)) as Row[];
+    rows.unshift(...kept);
+  }
+  const csv = toCsv(rows);
   writeFileSync(`${target}.tmp`, csv);
   renameSync(`${target}.tmp`, target);
 
@@ -164,7 +180,10 @@ async function main() {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { datasets: Record<string, unknown>; generated_at_utc?: string };
   manifest.datasets.pois = {
     file: "business_pois.csv", rows: rows.length, sha256: createHash("sha256").update(csv).digest("hex"), columns: COLUMNS,
-    sources, unique_key: "record_id", data_kind: "mapped_poi_snapshot",
+    sources: requested.length
+      ? [...((manifest.datasets.pois as { sources?: Array<{ city: string }> })?.sources ?? []).filter((source) => !requested.includes(source.city)), ...sources]
+      : sources,
+    unique_key: "record_id", data_kind: "mapped_poi_snapshot",
     limitations: "OSM coverage is incomplete. Bounding boxes include suburbs. Object edit time is not field verification. Nodes and polygons may describe the same business.",
   };
   manifest.generated_at_utc = retrieved;
