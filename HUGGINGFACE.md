@@ -48,8 +48,8 @@ DeepSeek-V4.1-Flash, gpt-oss-120b, GLM-5.3, Kimi-K3.1-Pro, Qwen3.8-27B, Gemma-4-
 Auto uses Gemini first, then Groq, as before.
 
 **Promo studio** (Home → Promo studio, or the sidebar):
-- Images: Qwen-Image, FLUX.1-schnell (fastest), FLUX.1-dev, Z-Image-Turbo, Krea-2-Turbo, Stable Diffusion XL
-- Video: Wan2.2-TI2V-5B, Wan2.1-T2V-1.3B, LongCat-Video
+- Images: FLUX.1-schnell (default: fastest, lowest cost), Qwen-Image (best for text on images), FLUX.1-dev, Z-Image-Turbo, Krea-2-Turbo, Stable Diffusion XL
+- Video: Wan2.1-T2V-1.3B (default: lowest cost), Wan2.2-TI2V-5B, LongCat-Video
 
 **Behind the scenes:** search over catalog, schemes, licences and FAQs (bge-m3, works with Hindi/Hinglish), and
 chat tools (catalog search, daily stock estimate) on a Hugging Face model when the user picks one or uses Auto.
@@ -75,6 +75,8 @@ Before adding a model, check its page on huggingface.co lists it under "Inferenc
 - In the chat, the model menu shows a "Hugging Face" group once it is set up.
 
 ## Costs and limits
+
+- **None of the image or video models are free.** Hugging Face gives free accounts only a very small monthly credit; when it runs out every image and video request fails with "402 Payment Required" and the studio shows "paused". Add credit or a payment method at https://huggingface.co/settings/billing. Chat keeps working on Gemini/Groq either way.
 
 - Images and videos are billed by the provider through your Hugging Face account. Videos cost the most.
 - Asking for the same image or video again reuses the finished one. It is not made (or billed) twice.

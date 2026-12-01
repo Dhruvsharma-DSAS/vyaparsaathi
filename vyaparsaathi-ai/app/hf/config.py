@@ -29,17 +29,18 @@ DEFAULT_CHAT_MODELS = ",".join([
 ])
 DEFAULT_CHAT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_AGENT_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
+# Cheapest good model first: it is the default, so the Hugging Face credit lasts longest.
 DEFAULT_IMAGE_MODELS = ",".join([
-    "Qwen/Qwen-Image:fal-ai",
-    "black-forest-labs/FLUX.1-schnell:fal-ai",
+    "black-forest-labs/FLUX.1-schnell:fal-ai",   # fastest, lowest cost
+    "Qwen/Qwen-Image:fal-ai",                    # best with text on images, costs more
     "black-forest-labs/FLUX.1-dev:fal-ai",
     "Tongyi-MAI/Z-Image-Turbo:fal-ai",
     "krea/Krea-2-Turbo:fal-ai",
     "stabilityai/stable-diffusion-xl-base-1.0:fal-ai",
 ])
 DEFAULT_VIDEO_MODELS = ",".join([
+    "Wan-AI/Wan2.1-T2V-1.3B:fal-ai",   # smallest, lowest cost
     "Wan-AI/Wan2.2-TI2V-5B:fal-ai",
-    "Wan-AI/Wan2.1-T2V-1.3B:fal-ai",
     "meituan-longcat/LongCat-Video:fal-ai",
 ])
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-m3:hf-inference"

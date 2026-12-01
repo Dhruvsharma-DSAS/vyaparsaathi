@@ -19,6 +19,63 @@ type Status = {
 };
 
 const base = "/api/backend";
+
+/** Maker logo, a short note and a cost hint per image/video model (logos: /public/ai-logos, MIT LobeHub set). */
+const MODEL_LOOKS: Array<[RegExp, { logo: string; maker: string; note: string; tag: string }]> = [
+  [/FLUX\.1-schnell/i, { logo: "flux", maker: "Black Forest Labs", note: "Fastest, great for product shots", tag: "Lowest cost" }],
+  [/FLUX\.1-dev/i, { logo: "flux", maker: "Black Forest Labs", note: "More detail, a bit slower", tag: "Detailed" }],
+  [/Qwen-Image/i, { logo: "qwen", maker: "Alibaba", note: "Best when the picture needs text", tag: "Text on image" }],
+  [/Z-Image/i, { logo: "alibaba", maker: "Alibaba", note: "Quick and colourful", tag: "Fast" }],
+  [/Krea/i, { logo: "krea", maker: "Krea", note: "Stylish, poster-like look", tag: "Stylish" }],
+  [/stable-diffusion/i, { logo: "stability", maker: "Stability AI", note: "Classic all-rounder", tag: "Classic" }],
+  [/Wan2\.1/i, { logo: "alibaba", maker: "Alibaba", note: "Short clip, quickest to make", tag: "Lowest cost" }],
+  [/Wan2\.2/i, { logo: "alibaba", maker: "Alibaba", note: "Smoother, more detailed clip", tag: "Better quality" }],
+  [/LongCat/i, { logo: "longcat", maker: "Meituan", note: "Longer scenes", tag: "Longer" }],
+];
+const lookOf = (id: string) => MODEL_LOOKS.find(([pattern]) => pattern.test(id))?.[1] ?? { logo: "huggingface", maker: "Hugging Face", note: "Open model", tag: "" };
+const prettyLabel = (label: string) => label.replace("stable-diffusion-xl-base-1.0", "Stable Diffusion XL");
+
+function ModelCards({ options, value, onChange, label }: { options: Array<{ id: string; label: string }>; value: string; onChange: (id: string) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid gap-2 sm:grid-cols-2">
+      {options.map((option, index) => {
+        const look = lookOf(option.id);
+        const selected = option.id === value;
+        return (
+          <motion.button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(option.id)}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: index * 0.03 }}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
+            className={clsx(
+              "flex items-center gap-3 rounded-2xl border p-2.5 text-left transition",
+              selected ? "border-accent bg-accent-soft/60 shadow-sm" : "border-line bg-surface hover:border-accent/50",
+            )}
+          >
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white shadow-sm ring-1 ring-black/5">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small local SVG logo */}
+              <img src={`/ai-logos/${look.logo}.svg`} alt="" className="h-6 w-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold leading-tight text-ink">{prettyLabel(option.label)}</span>
+              <span className="block text-[11px] text-muted">{look.maker} · {look.note}</span>
+              {look.tag && <span className={clsx("mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold", look.tag === "Lowest cost" ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink/80")}>{look.tag}</span>}
+            </span>
+            <span className={clsx("grid h-5 w-5 shrink-0 place-items-center rounded-full border-2", selected ? "border-accent bg-accent text-accent-ink" : "border-line")}>
+              {selected && <Icon name="check" className="text-[14px]" />}
+            </span>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
 const fileUrl = (job: Job) => (job.file_url ? `${base}${job.file_url}` : "");
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -33,7 +90,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** Promo studio: product images and short promo videos (Hugging Face, switched on by the server). */
 export function StudioScreen() {
-  const { x } = useApp().copy;
+  const { copy, navigate } = useApp();
+  const { x } = copy;
   const [status, setStatus] = useState<Status | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [kind, setKind] = useState<Kind>("image");
@@ -161,12 +219,11 @@ export function StudioScreen() {
               className="w-full resize-none rounded-2xl border border-line bg-surface px-3 py-2.5 text-sm outline-none focus:border-accent"
             />
             {kind === "image" && status && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-semibold text-muted">{x.styleLabel}
-                  <select value={model} onChange={(event) => setModel(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink">
-                    {status.models.image.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-                  </select>
-                </label>
+              <div className="space-y-3">
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-muted">{x.styleLabel}</p>
+                  <ModelCards options={status.models.image} value={model} onChange={setModel} label={x.styleLabel} />
+                </div>
                 <div className="text-xs font-semibold text-muted">{x.shapeLabel}
                   <div className="mt-1 flex gap-1.5">
                     {([["square", x.shapeSquare, "crop_square"], ["portrait", x.shapePortrait, "crop_portrait"], ["landscape", x.shapeLandscape, "crop_landscape"]] as const).map(([value, label, icon]) => (
@@ -180,11 +237,10 @@ export function StudioScreen() {
               </div>
             )}
             {kind === "video" && status && (
-              <label className="block text-xs font-semibold text-muted">{x.styleLabel}
-                <select value={videoModel} onChange={(event) => setVideoModel(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink">
-                  {status.models.video.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-                </select>
-              </label>
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-muted">{x.styleLabel}</p>
+                <ModelCards options={status.models.video} value={videoModel} onChange={setVideoModel} label={x.styleLabel} />
+              </div>
             )}
             {kind === "video" && <p className="text-xs text-muted">{x.videoWait}</p>}
             {error && <Notice tone="bad">{error}</Notice>}
@@ -209,6 +265,13 @@ export function StudioScreen() {
                   <p className="text-xs text-muted">{active.model}</p>
                   <a href={fileUrl(active)} download className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white"><Icon name="download" className="text-[18px]" />{x.download}</a>
                 </div>
+              ) : active.status === "failed" && active.error?.code === "quota" ? (
+                <div className="flex flex-col items-center gap-2 py-4 text-center">
+                  <motion.span className="text-5xl" animate={{ rotate: [0, -10, 10, 0] }} transition={{ duration: 2, repeat: Infinity }} aria-hidden="true">😴</motion.span>
+                  <p className="text-base font-black">Image and video making is paused</p>
+                  <p className="max-w-sm text-sm text-muted">The studio&apos;s AI credit has run out for now. Your chat with Saathi still works. Please try the studio again later.</p>
+                  <Button variant="outline" icon="forum" onClick={() => navigate("advisor")}>Chat with Saathi</Button>
+                </div>
               ) : active.status === "failed" ? (
                 <div className="space-y-3">
                   <Notice tone="bad">{active.error?.message}</Notice>
@@ -228,11 +291,11 @@ export function StudioScreen() {
         )}
       </AnimatePresence>
 
-      {jobs.length > 1 && (
+      {jobs.filter((job) => job.status !== "failed" && job.id !== current).length > 0 && (
         <Card>
           <CardTitle icon="history" title={x.recentCreations} />
           <ul className="grid grid-cols-3 gap-2">
-            {jobs.filter((job) => job.id !== current).map((job) => (
+            {jobs.filter((job) => job.id !== current && job.status !== "failed").map((job) => (
               <li key={job.id}>
                 <button type="button" onClick={() => setCurrent(job.id)} className="relative block aspect-square w-full overflow-hidden rounded-xl border border-line bg-surface-2" title={job.prompt}>
                   {job.status === "done" && job.kind === "image"
