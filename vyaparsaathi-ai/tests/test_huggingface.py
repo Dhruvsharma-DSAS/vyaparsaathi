@@ -65,8 +65,8 @@ class DisabledByDefault(FreshStore):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["code"], "not_configured")
 
-    def test_token_without_feature_flag_stays_off(self):
-        with mock.patch.dict("os.environ", {"HF_TOKEN": "hf_placeholder", "HF_FEATURES": "", "BACKEND_SHARED_SECRET": SECRET}):
+    def test_features_switched_off_with_none(self):
+        with mock.patch.dict("os.environ", {"HF_TOKEN": "hf_placeholder", "HF_FEATURES": "none", "BACKEND_SHARED_SECRET": SECRET}):
             response = TestClient(main.app).post("/api/hf/video", json={"prompt": "chai cart at dusk"}, headers=signed())
         self.assertEqual(response.status_code, 503)
 
@@ -198,15 +198,16 @@ class ToolsAndSearch(unittest.TestCase):
 
 
 class FakeProvider:
-    def __init__(self, pieces, fail_after=None):
-        self.name, self.limiter, self.pieces, self.fail_after = "gemini", None, pieces, fail_after
-        self.speaker = self
+    def __init__(self, pieces, fail_after=None, name="gemini"):
+        self.name, self.pieces, self.fail_after = name, pieces, fail_after
+        self.prompts = []
 
-    async def astream(self, prompt):
+    async def stream(self, prompt, max_tokens=700):
+        self.prompts.append(prompt)
         for position, piece in enumerate(self.pieces):
             if self.fail_after is not None and position == self.fail_after:
                 raise HttpError(429)
-            yield SimpleNamespace(content=piece)
+            yield piece
 
 
 def tool_call_response():
@@ -215,16 +216,16 @@ def tool_call_response():
 
 
 class StreamingChat(unittest.TestCase):
-    def post(self, message, headers=None, env=None, language="English"):
+    def post(self, message, headers=None, env=None, language="English", provider="auto"):
         with mock.patch.dict("os.environ", env or {"HF_TOKEN": "", "HF_FEATURES": "", "BACKEND_SHARED_SECRET": SECRET}):
-            response = TestClient(main.app).post("/api/chat-stream", json={"state": state(language), "message": message, "chat_history": []}, headers=headers or {})
+            response = TestClient(main.app).post("/api/chat-stream", json={"state": state(language), "message": message, "chat_history": [], "provider": provider}, headers=headers or {})
         self.assertEqual(response.headers["content-type"].split(";")[0], "text/event-stream")
         return sse_events(response)
 
     def test_general_route_uses_existing_chat(self):
-        async def fake(current_state, message, history, context=None, reply_language=None):
+        async def fake(current_state, message, history, choice="auto", city_context=None, nearby=None, reply_language=None):
             self.assertEqual(reply_language, "Hinglish")
-            return {"updated_state": current_state, "response_text": "Namaste! Aap kis city mein ho?", "actions": []}
+            return {"updated_state": current_state, "response_text": "Namaste! Aap kis city mein ho?", "actions": [], "provider": "gemini"}
 
         with mock.patch.object(agent, "process_chat_message", side_effect=fake):
             events = self.post("namaste bhai kaise ho")
@@ -264,7 +265,7 @@ class StreamingChat(unittest.TestCase):
         with mock.patch.object(client, "chat", return_value=tool_call_response()) as chat_call, \
                 mock.patch.object(client, "chat_stream", return_value=iter(["Maida ", "5.6 kg ", "a day."])):
             events = self.post("momo cart ka stock kitna chahiye", headers=signed(), env=ENABLED)
-        self.assertEqual(events[0]["provider"], "huggingface")
+        self.assertEqual(events[0]["provider"], "hf:deepseek-ai/DeepSeek-V4.1-Flash")
         sent_tools = [spec["function"]["name"] for spec in chat_call.call_args.args[2]]
         self.assertEqual(sent_tools, ["product_search", "inventory_lookup"])
         self.assertEqual(next(event for event in events if event["type"] == "sources")["tools"], ["inventory_lookup"])
@@ -291,7 +292,7 @@ class OptionalHuggingFaceChat(unittest.IsolatedAsyncioTestCase):
         env = {**ENABLED, "CHAT_PROVIDER": "huggingface"}
         with mock.patch.dict("os.environ", env), mock.patch.object(client, "chat", return_value=reply):
             text, provider = await agent.invoke_with_fallback("speak", "Say {word}", {"word": "hi"})
-        self.assertEqual(provider, "huggingface")
+        self.assertEqual(provider, "hf:openai/gpt-oss-120b")
         with mock.patch.dict("os.environ", env), mock.patch.object(client, "chat", side_effect=HttpError(503)), \
                 mock.patch.object(agent, "providers", []):
             text, provider = await agent.invoke_with_fallback("speak", "Say {word}", {"word": "hi"})
@@ -306,3 +307,39 @@ class OptionalHuggingFaceChat(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelChoice(unittest.TestCase):
+    def test_status_lists_every_model_option(self):
+        with mock.patch.dict("os.environ", {"HF_TOKEN": "hf_placeholder", "HF_FEATURES": "", "BACKEND_SHARED_SECRET": SECRET}):
+            status = TestClient(main.app).get("/api/hf/status").json()
+        self.assertTrue(status["configured"])  # token + secret are enough
+        self.assertTrue(all(status["features"].values()))
+        self.assertGreaterEqual(len(status["models"]["chat"]), 5)
+        self.assertGreaterEqual(len(status["models"]["image"]), 5)
+        self.assertGreaterEqual(len(status["models"]["video"]), 2)
+        self.assertTrue(all(item["id"].startswith("hf:") for item in status["models"]["chat"]))
+
+    def test_features_can_be_switched_off(self):
+        with mock.patch.dict("os.environ", {"HF_TOKEN": "hf_placeholder", "HF_FEATURES": "none", "BACKEND_SHARED_SECRET": SECRET}):
+            status = TestClient(main.app).get("/api/hf/status").json()
+        self.assertFalse(status["configured"])
+
+    def test_explicit_groq_streams_only_from_groq(self):
+        gemini = FakeProvider(["from gemini"], name="gemini")
+        groq = FakeProvider(["from ", "groq [1]"], name="groq")
+        with mock.patch.object(agent, "providers", [gemini, groq]):
+            events = StreamingChat.post(self, "PM SVANidhi loan documents", headers=signed(), provider="groq")
+        self.assertEqual("".join(event["text"] for event in events if event["type"] == "delta"), "from groq [1]")
+        self.assertEqual(gemini.prompts, [])
+
+    def test_picked_video_model_is_used(self):
+        jobs.store = jobs.JobStore()
+        used = []
+        with mock.patch("app.hf.routes.jobs.store", jobs.store), mock.patch.dict("os.environ", ENABLED), \
+                mock.patch.object(client, "generate_video", side_effect=lambda prompt, choice: used.append(choice.model) or b"MP4"), TestClient(main.app) as api:
+            created = api.post("/api/hf/video", json={"prompt": "chai pour", "model": "Wan-AI/Wan2.1-T2V-1.3B"}, headers=signed()).json()
+            wait_for(api, created["job"]["id"], signed())
+            bad = api.post("/api/hf/video", json={"prompt": "chai pour", "model": "evil/model"}, headers=signed())
+        self.assertEqual(used, ["Wan-AI/Wan2.1-T2V-1.3B"])
+        self.assertEqual(bad.status_code, 400)

@@ -96,16 +96,13 @@ async def _in_thread(factory: Callable[[], Iterator[str]]) -> AsyncIterator[str]
         yield item
 
 
-async def _stream_default_provider(prompt: str) -> AsyncIterator[str]:
-    """Stream from the existing Gemini/Groq chain, falling back only before any text was sent."""
+async def _stream_default_provider(prompt: str, choice: str = "auto") -> AsyncIterator[str]:
+    """Stream from Gemini/Groq (only the chosen one, or each in turn for Auto) until one starts answering."""
     last_error: Exception | None = None
-    for provider in agent.providers:
+    for provider in [item for item in agent.providers if choice in ("auto", item.name)]:
         sent = False
         try:
-            if provider.limiter is not None:
-                await provider.limiter.wait_for_slot()
-            async for chunk in provider.speaker.astream(prompt):
-                piece = agent._response_text(chunk.content)
+            async for piece in provider.stream(prompt):
                 if piece:
                     sent = True
                     yield piece
@@ -120,9 +117,9 @@ async def _stream_default_provider(prompt: str) -> AsyncIterator[str]:
     raise RuntimeError("no chat provider configured")
 
 
-async def _agent_answer(message: str, language: str, sources: list[dict], user_id: str, used_tools: list[str]) -> AsyncIterator[str]:
+async def _agent_answer(message: str, language: str, sources: list[dict], user_id: str, used_tools: list[str], model: str | None = None) -> AsyncIterator[str]:
     """Tool-calling model on Hugging Face: one tool round (validated), then the streamed answer."""
-    choice = config.agent_model()
+    choice = config.parse_choice(model, config.agent_model().provider) if model else config.agent_model()
     messages = [
         {"role": "system", "content": ANSWER_PROMPT.split("Records:")[0].format(language=language)
          + "Use the tools for catalog searches and stock (raw material) estimates."},
@@ -163,16 +160,27 @@ def _link_actions(sources: list[dict]) -> list[dict]:
     return agent._safe_actions([{"type": "link", "label": source["title"][:40], "url": source["url"]} for source in sources if source.get("url")])
 
 
-async def stream_chat(state: VyaparState, message: str, history: list, context: str | None, user_id: str | None) -> AsyncIterator[dict]:
+def _provider_label(choice: str) -> str:
+    if choice != "auto":
+        return choice
+    if config.chat_provider() == "huggingface":
+        return f"hf:{config.chat_model().model}"
+    return agent.providers[0].name if agent.providers else "none"
+
+
+async def stream_chat(
+    state: VyaparState, message: str, history: list, context: str | None, user_id: str | None,
+    choice: str = "auto", city_context: dict | None = None,
+) -> AsyncIterator[dict]:
     app_language = (state.user_profile.language if state.user_profile else None) or "English"
     language = reply_language(message, app_language)
     route = classify_route(message)
+    choice = agent.normalize_choice(choice)
 
     if route == "general":
-        provider = "huggingface" if config.chat_provider() == "huggingface" else (agent.providers[0].name if agent.providers else "none")
-        yield {"type": "meta", "route": route, "language": language, "provider": provider}
+        yield {"type": "meta", "route": route, "language": language, "provider": _provider_label(choice)}
         try:
-            result = await agent.process_chat_message(state, message, history, context, reply_language=language)
+            result = await agent.process_chat_message(state, message, history, choice, city_context, nearby=context, reply_language=language)
         except Exception as error:  # noqa: BLE001
             text = str(error).lower()
             problem = friendly("rate_limited") if ("limit" in text or "429" in text) else classify(error)
@@ -182,14 +190,18 @@ async def stream_chat(state: VyaparState, message: str, history: list, context: 
         # The profile-building reply comes from one JSON call, so it is sent in pieces once ready.
         for start in range(0, len(reply), 32):
             yield {"type": "delta", "text": reply[start:start + 32]}
-        yield {"type": "done", "updated_state": result["updated_state"].model_dump(), "response_text": reply, "actions": result["actions"]}
+        yield {"type": "done", "updated_state": result["updated_state"].model_dump(), "response_text": reply,
+               "actions": result["actions"], "provider": result.get("provider")}
         return
 
     sources = knowledge.search(message, user_id, limit=4)
     used_tools: list[str] = []
     tool_result = None
-    use_agent = config.enabled("agent") and user_id is not None
-    yield {"type": "meta", "route": route, "language": language, "provider": "huggingface" if use_agent else (agent.providers[0].name if agent.providers else "none")}
+    # Tools run on a Hugging Face model: the one the user picked, or the agent model for Auto.
+    use_agent = config.enabled("agent") and user_id is not None and (choice == "auto" or choice.startswith("hf:"))
+    agent_model = choice[3:] if choice.startswith("hf:") else None
+    yield {"type": "meta", "route": route, "language": language,
+           "provider": f"hf:{agent_model or config.agent_model().model}" if use_agent else _provider_label(choice)}
 
     if not use_agent and route == "stock" and user_id:
         saved_business = state.business_context.business_name if state.business_context else None
@@ -202,12 +214,17 @@ async def stream_chat(state: VyaparState, message: str, history: list, context: 
     pieces: list[str] = []
     try:
         if use_agent:
-            stream = _agent_answer(message, language, sources, user_id, used_tools)
+            stream = _agent_answer(message, language, sources, user_id, used_tools, agent_model)
+        elif choice.startswith("hf:") and config.enabled("chat"):
+            prompt = ANSWER_PROMPT.format(language=language, records=_records_text(sources), message=message[:600],
+                                          tool_results=json.dumps(tool_result, ensure_ascii=False) if tool_result else "none")
+            model_choice = config.parse_choice(choice[3:], config.chat_model().provider)
+            stream = _in_thread(lambda: client.chat_stream([{"role": "user", "content": prompt}], model_choice))
         elif agent.providers:
             stream = _stream_default_provider(ANSWER_PROMPT.format(
                 language=language, records=_records_text(sources), message=message[:600],
                 tool_results=json.dumps(tool_result, ensure_ascii=False) if tool_result else "none",
-            ))
+            ), choice)
         else:
             stream = None
         if stream is not None:

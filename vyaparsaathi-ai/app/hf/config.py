@@ -1,7 +1,9 @@
 """Hugging Face Inference Providers settings, read from the environment at call time.
 
 Nothing here is ever sent to the browser except feature flags and public model ids.
-Hosted generation stays OFF until HF_TOKEN is set AND the feature is listed in HF_FEATURES.
+Everything stays OFF until HF_TOKEN (and BACKEND_SHARED_SECRET) are set. With a token, all features are on;
+HF_FEATURES can limit them (e.g. "image,embeddings"), and HF_FEATURES=none turns them all off again.
+Users pick the model in the app from the lists below (each list can be replaced with an env variable).
 """
 
 import os
@@ -16,10 +18,30 @@ FEATURES = ("chat", "agent", "image", "video", "embeddings")
 #   black-forest-labs/FLUX.1-schnell text-to-image (fal-ai, wavespeed)
 #   Wan-AI/Wan2.2-TI2V-5B          text-to-video   (fal-ai, wavespeed)
 #   BAAI/bge-m3                    embeddings      (hf-inference)
+DEFAULT_CHAT_MODELS = ",".join([
+    "deepseek-ai/DeepSeek-V4.1-Flash",   # tool calling, fast
+    "openai/gpt-oss-120b",               # fast, strong reasoning
+    "zai-org/GLM-5.3",
+    "moonshotai/Kimi-K3.1-Pro",
+    "Qwen/Qwen3.8-27B",
+    "google/gemma-4-31B-it",
+    "meta-llama/Llama-3.3-70B-Instruct",
+])
 DEFAULT_CHAT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_AGENT_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
-DEFAULT_IMAGE_MODELS = "Qwen/Qwen-Image:fal-ai,black-forest-labs/FLUX.1-schnell:fal-ai"
-DEFAULT_VIDEO_MODEL = "Wan-AI/Wan2.2-TI2V-5B:fal-ai"
+DEFAULT_IMAGE_MODELS = ",".join([
+    "Qwen/Qwen-Image:fal-ai",
+    "black-forest-labs/FLUX.1-schnell:fal-ai",
+    "black-forest-labs/FLUX.1-dev:fal-ai",
+    "Tongyi-MAI/Z-Image-Turbo:fal-ai",
+    "krea/Krea-2-Turbo:fal-ai",
+    "stabilityai/stable-diffusion-xl-base-1.0:fal-ai",
+])
+DEFAULT_VIDEO_MODELS = ",".join([
+    "Wan-AI/Wan2.2-TI2V-5B:fal-ai",
+    "Wan-AI/Wan2.1-T2V-1.3B:fal-ai",
+    "meituan-longcat/LongCat-Video:fal-ai",
+])
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-m3:hf-inference"
 
 
@@ -50,7 +72,10 @@ def token() -> str | None:
 def enabled_features() -> set[str]:
     if not token():
         return set()
-    listed = {item.strip().lower() for item in _env("HF_FEATURES").split(",") if item.strip()}
+    raw = _env("HF_FEATURES")
+    if not raw:
+        return set(FEATURES)  # a token alone switches everything on
+    listed = {item.strip().lower() for item in raw.split(",") if item.strip()}
     return listed & set(FEATURES)
 
 
@@ -68,6 +93,12 @@ def chat_model() -> ModelChoice:
     return parse_choice(_env("HF_CHAT_MODEL", DEFAULT_CHAT_MODEL), _env("HF_CHAT_PROVIDER", "auto"))
 
 
+def chat_models() -> list[ModelChoice]:
+    """Hugging Face chat models users can pick in the chat (HF_CHAT_MODELS replaces the list)."""
+    choices = [parse_choice(item) for item in _env("HF_CHAT_MODELS", DEFAULT_CHAT_MODELS).split(",") if item.strip()]
+    return choices or [chat_model()]
+
+
 def agent_model() -> ModelChoice:
     return parse_choice(_env("HF_AGENT_MODEL", DEFAULT_AGENT_MODEL), _env("HF_AGENT_PROVIDER", "auto"))
 
@@ -77,8 +108,13 @@ def image_models() -> list[ModelChoice]:
     return choices or [parse_choice(DEFAULT_IMAGE_MODELS.split(",")[0])]
 
 
+def video_models() -> list[ModelChoice]:
+    choices = [parse_choice(item, "fal-ai") for item in _env("HF_VIDEO_MODELS", DEFAULT_VIDEO_MODELS).split(",") if item.strip()]
+    return choices or [parse_choice(DEFAULT_VIDEO_MODELS.split(",")[0], "fal-ai")]
+
+
 def video_model() -> ModelChoice:
-    return parse_choice(_env("HF_VIDEO_MODEL", DEFAULT_VIDEO_MODEL), "fal-ai")
+    return video_models()[0]
 
 
 def embedding_model() -> ModelChoice:
@@ -118,10 +154,10 @@ def public_status(user_signed_in: bool) -> dict:
         "features": {name: name in features and auth_ready for name in FEATURES},
         "chat_provider": chat_provider(),
         "models": {
-            "chat": chat_model().model,
+            "chat": [{"id": f"hf:{choice.model}", "label": choice.label} for choice in chat_models()] if "chat" in features else [],
             "agent": agent_model().model,
             "image": [{"id": choice.model, "label": choice.label} for choice in image_models()],
-            "video": video_model().model,
+            "video": [{"id": choice.model, "label": choice.label} for choice in video_models()],
             "embeddings": embedding_model().model,
         },
     }

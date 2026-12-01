@@ -6,14 +6,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import SpeechRecognition, { useSpeechRecognition } from "react-speech-recognition";
 import { Icon, ProgressBar } from "@/components/ui";
-import { api, isRateLimited, warmUpApi } from "@/lib/api";
-import { StreamUnavailable, streamChat, type StreamEvent } from "@/lib/chat-stream";
 import { nowTime } from "@/lib/format";
 import { speechLanguage } from "@/lib/i18n";
-import type { ChatAction, ChatMessage, City, NearbySummary } from "@/lib/types";
+import type { ChatAction, ChatMessage, ChatProvider, City, NearbySummary } from "@/lib/types";
 import { useApp } from "@/state/AppProvider";
 
 const MAX_INPUT_HEIGHT = 140;
+const MODEL_LABEL = { English: "AI model", Hindi: "एआई मॉडल", Marathi: "एआय मॉडेल", Gujarati: "એઆઈ મોડેલ", Bengali: "এআই মডেল" };
+const AUTO_LABEL = { English: "Auto", Hindi: "स्वचालित", Marathi: "स्वयंचलित", Gujarati: "સ્વચાલિત", Bengali: "স্বয়ংক্রিয়" };
 
 /** Questions about "my area" in any of the app's languages; these share the user's location first. */
 const LOCATION_INTENT = /near me|my (area|location|locality)|around me|nearby|this area|mere (paas|ilake|area)|yahan|aas ?pass|पास|इलाक|आसपास|परिसर|जवळ|પાસે|વિસ્તાર|কাছে|এলাকা/i;
@@ -34,15 +34,16 @@ export function composeDraft(draft: string, transcript: string) {
 
 export function AdvisorScreen() {
   const {
-    copy, language, messages, setMessages, vyaparState, setVyaparState, progress, newChat, languageStatus,
-    userLocation, setUserLocation, setMapFocus, navigate, setCity,
+    copy, language, messages, setMessages, sendChat, chatStartedAt, chatProvider, setChatProvider, progress, newChat, languageStatus,
+    userLocation, setUserLocation, setMapFocus, navigate, setCity, vyaparState, hfChatModels,
   } = useApp();
   const [locating, setLocating] = useState(false);
   const translating = languageStatus.phase === "translating";
   const { t, x } = copy;
   const [draft, setDraft] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [slow, setSlow] = useState(false);
+  const loading = chatStartedAt !== null;
+  const [slowTurn, setSlowTurn] = useState<number | null>(null);
+  const slow = loading && slowTurn === chatStartedAt;
   const [voiceError, setVoiceError] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -53,9 +54,6 @@ export function AdvisorScreen() {
 
   const value = composeDraft(draft, transcript);
   const message = value.trim();
-
-  // Wake the API as soon as the chat opens so the first reply is quicker.
-  useEffect(() => { void warmUpApi(); }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -69,12 +67,12 @@ export function AdvisorScreen() {
     box.style.height = `${Math.min(box.scrollHeight, MAX_INPUT_HEIGHT)}px`;
   }, [value]);
 
-  // Show the "waking up" note when a reply takes longer than a few seconds.
   useEffect(() => {
-    if (!loading) return;
-    const timer = window.setTimeout(() => setSlow(true), 6000);
-    return () => { window.clearTimeout(timer); setSlow(false); };
-  }, [loading]);
+    if (chatStartedAt === null) return;
+    const remaining = Math.max(0, 6000 - (Date.now() - chatStartedAt));
+    const timer = window.setTimeout(() => setSlowTurn(chatStartedAt), remaining);
+    return () => window.clearTimeout(timer);
+  }, [chatStartedAt]);
 
   // Stop listening when the language changes so the next phrase uses the new locale.
   useEffect(() => {
@@ -122,76 +120,26 @@ export function AdvisorScreen() {
     }
   };
 
-  const ask = async (text: string, history: ChatMessage[]) => {
-    const time = nowTime();
-    const withUser = [...history, { role: "user" as const, text, time }];
-    setMessages(withUser);
-    setLoading(true);
-    try {
-      // "near me" style questions share the location first so the answer uses real nearby data.
-      const area = userLocation ?? (LOCATION_INTENT.test(text) ? await locate() : null);
-      const cleanHistory = history.filter((item) => !item.failed).map(({ role, text: body, time: at }) => ({ role, text: body, time: at }));
-      // Streamed reply: text shows as it arrives, then sources and actions.
-      let reply = "";
-      let received = false;
-      let final: Extract<StreamEvent, { type: "done" }> | null = null;
-      let problem: Extract<StreamEvent, { type: "error" }> | null = null;
-      let found: Extract<StreamEvent, { type: "sources" }> | null = null;
-      const aiTime = nowTime();
-      const show = (streaming: boolean) => setMessages([...withUser, {
-        role: "ai", text: reply, time: aiTime, streaming,
-        sources: found?.sources.length ? found.sources : undefined, tools: found?.tools.length ? found.tools : undefined,
-        actions: final?.actions ?? [],
-      }]);
-      try {
-        await streamChat({ state: vyaparState, message: text, chat_history: cleanHistory, ...(area?.context ? { context: area.context } : {}) }, (event) => {
-          received = true;
-          if (event.type === "delta") {
-            reply += event.text;
-            setLoading(false); // the typing dots give way to the arriving text
-            show(true);
-          } else if (event.type === "sources") found = event;
-          else if (event.type === "done") final = event;
-          else if (event.type === "error") problem = event;
-        });
-      } catch (error) {
-        if (!(error instanceof StreamUnavailable) && received) throw error;
-        // Older API without streaming (or the stream could not start): use the regular chat call.
-        const response = await api.chat(vyaparState, text, cleanHistory, area?.context);
-        setVyaparState(response.updated_state);
-        setMessages([...withUser, { role: "ai", text: response.response_text, time: nowTime(), actions: response.actions ?? [] }]);
-        return;
-      }
-      const done = final as Extract<StreamEvent, { type: "done" }> | null;
-      const failure = problem as Extract<StreamEvent, { type: "error" }> | null;
-      if (done) setVyaparState(done.updated_state);
-      if (!reply && failure) {
-        setMessages([...withUser, { role: "ai", text: failure.code === "rate_limited" ? t.rateLimit : failure.message, time: nowTime(), failed: true }]);
-      } else {
-        show(false);
-      }
-    } catch (error) {
-      setMessages([...withUser, { role: "ai", text: isRateLimited(error) ? t.rateLimit : t.connection, time: nowTime(), failed: true }]);
-    } finally {
-      setLoading(false);
-      inputRef.current?.focus();
-    }
+  /** Sends a question; "near me" style questions share the location first so the answer uses real nearby data. */
+  const ask = async (text: string) => {
+    const area = userLocation ?? (LOCATION_INTENT.test(text) ? await locate() : null);
+    sendChat(text, undefined, area?.context);
   };
 
   const send = async () => {
-    if (!message || loading || translating) return;
+    if (!message || message.length > 3000 || loading || translating) return;
     if (listening) await SpeechRecognition.stopListening().catch(() => setVoiceError(t.voicePermission));
     resetTranscript();
     setDraft("");
     setVoiceError("");
-    await ask(message, messages);
+    await ask(message);
   };
 
   /** Re-sends the user message that produced a failed reply. */
-  const retry = async (failedIndex: number) => {
+  const retry = (failedIndex: number) => {
     const question = messages[failedIndex - 1];
-    if (loading || !question || question.role !== "user") return;
-    await ask(question.text, messages.slice(0, failedIndex - 1));
+    if (loading || translating || !question || question.role !== "user") return;
+    sendChat(question.text, failedIndex, userLocation?.context);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -234,10 +182,29 @@ export function AdvisorScreen() {
           </div>
           <div className="mt-1.5"><ProgressBar percent={progress.percent} label={t.profile} /></div>
         </div>
+        <select
+          aria-label={MODEL_LABEL[language]}
+          title={MODEL_LABEL[language]}
+          value={chatProvider}
+          onChange={(event) => setChatProvider(event.target.value as ChatProvider)}
+          disabled={loading || translating}
+          className="h-10 max-w-[7rem] shrink-0 rounded-xl border border-line bg-surface px-2 text-xs font-semibold text-accent disabled:opacity-50"
+        >
+          <option value="auto">{AUTO_LABEL[language]}</option>
+          <optgroup label="Google / Groq">
+            <option value="gemini">Gemini</option>
+            <option value="groq">Groq</option>
+          </optgroup>
+          {hfChatModels.length > 0 && (
+            <optgroup label="Hugging Face">
+              {hfChatModels.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+            </optgroup>
+          )}
+        </select>
         <button
           type="button"
           onClick={() => { newChat(); setDraft(""); resetTranscript(); inputRef.current?.focus(); }}
-          disabled={loading || messages.length <= 1}
+          disabled={loading || translating || messages.length <= 1}
           aria-label={x.newChat}
           title={x.newChat}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line text-accent transition hover:bg-accent-soft disabled:opacity-40"
@@ -265,7 +232,10 @@ export function AdvisorScreen() {
               translating && item.text !== copy.t.greeting && "translating-bubble",
             )} aria-busy={translating || undefined}>
               {item.failed && <Icon name="cloud_off" className="mr-1.5 align-[-3px] text-[18px]" />}
-              {item.nearby ? <NearbyCard summary={item.nearby} labels={x} /> : item.text}
+              {item.nearby ? <NearbyCard summary={item.nearby} labels={x} />
+                : item.failed ? (item.rateLimited ? t.rateLimit : t.connection)
+                  : !item.time && item.role === "ai" ? t.greeting
+                    : item.translations?.[language] ?? item.text}
               {item.streaming && <span aria-hidden="true" className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-accent align-[-2px]" />}
             </div>
             {(item.sources?.length || item.tools?.length) ? (
@@ -304,7 +274,7 @@ export function AdvisorScreen() {
             <div className="mt-1 flex items-center gap-3 px-2">
               {item.time && <span className="text-[10px] text-muted">{item.time}</span>}
               {item.failed && index === lastFailedIndex && (
-                <button type="button" onClick={() => void retry(index)} disabled={loading} className="flex items-center gap-1 text-xs font-semibold text-accent disabled:opacity-50">
+                <button type="button" onClick={() => retry(index)} disabled={loading || translating} className="flex items-center gap-1 text-xs font-semibold text-accent disabled:opacity-50">
                   <Icon name="refresh" className="text-[16px]" />{x.retry}
                 </button>
               )}
@@ -313,7 +283,7 @@ export function AdvisorScreen() {
         ))}
 
         <AnimatePresence>
-          {loading && (
+          {loading && !messages.at(-1)?.streaming && (
             <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="status" className="flex max-w-[85%] flex-col items-start">
               <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-line bg-surface px-4 py-3 shadow-sm">
                 <span className="flex gap-1" aria-hidden="true">
@@ -328,10 +298,10 @@ export function AdvisorScreen() {
         {messages.length <= 1 && !loading && (
           <div className="flex flex-wrap gap-2 pt-1" aria-label="Suggestions">
             {[
-              { text: x.askArea, icon: "location_on", run: () => void ask(x.askArea, messages) },
+              { text: x.askArea, icon: "location_on", run: () => void ask(x.askArea) },
               { text: x.askMap, icon: "map", run: () => void showArea() },
-              { text: x.askCosts, icon: "calculate", run: () => void ask(x.askCosts, messages) },
-              { text: x.askLoan, icon: "account_balance", run: () => void ask(x.askLoan, messages) },
+              { text: x.askCosts, icon: "calculate", run: () => void ask(x.askCosts) },
+              { text: x.askLoan, icon: "account_balance", run: () => void ask(x.askLoan) },
             ].map((suggestion) => (
               <motion.button
                 key={suggestion.text}
@@ -353,6 +323,7 @@ export function AdvisorScreen() {
         <div className="flex items-end gap-2">
           <textarea
             ref={inputRef}
+            maxLength={3000}
             rows={1}
             className="max-h-[140px] min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-[15px] leading-6 text-ink outline-none placeholder:text-muted"
             placeholder={listening ? t.voiceListening : t.type}
@@ -383,7 +354,7 @@ export function AdvisorScreen() {
             type="button"
             whileTap={{ scale: 0.92 }}
             onClick={() => void send()}
-            disabled={loading || translating || !message}
+            disabled={loading || translating || !message || message.length > 3000}
             aria-label="Send message"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent text-accent-ink shadow-md transition disabled:opacity-40 disabled:shadow-none"
           ><Icon name="arrow_upward" /></motion.button>

@@ -2,7 +2,7 @@
 
 Your Hugging Face token lives **only on Render** (the Python API). Users of the app never see it.
 Each signed-in user gets daily limits, and every request is tied to that user.
-Nothing runs on Hugging Face until you switch it on with `HF_FEATURES`.
+Nothing runs on Hugging Face until both `HF_TOKEN` and `BACKEND_SHARED_SECRET` are set.
 
 ## 1. Create the token
 
@@ -11,69 +11,68 @@ Nothing runs on Hugging Face until you switch it on with `HF_FEATURES`.
 3. Copy it (starts with `hf_`). Do not paste it in chats, code or GitHub.
 4. Optional: set a monthly spending limit at https://huggingface.co/settings/billing.
 
-## 2. Make one shared secret
+## 2. Make the shared secret (the "random text")
 
-Any long random text. On a Mac:
+This is a password that only your two servers know. Your website (Vercel) uses it to tell your
+Python API (Render) "this request comes from a signed-in user". Users never see it, and you never type it anywhere else.
+
+Make one on your Mac (it prints 64 random letters and numbers):
 
 ```bash
 openssl rand -hex 32
 ```
 
-You put this **same value** on Render and on Vercel.
+Copy that output. It goes in **both** Render and Vercel, exactly the same. Any long random text works; don't reuse a real password.
 
 ## 3. Render (Python API) → your service → Environment
 
-| Key | Value | Needed? |
-|---|---|---|
-| `HF_TOKEN` | your `hf_...` token | yes |
-| `HF_FEATURES` | `image,video,embeddings,agent` | yes (pick what you want) |
-| `BACKEND_SHARED_SECRET` | the random value from step 2 | yes |
-| `CHAT_PROVIDER` | `gemini` (keep) or `huggingface` | optional |
-| `HF_DAILY_IMAGE_LIMIT` | `20` | optional (per user per day) |
-| `HF_DAILY_VIDEO_LIMIT` | `3` | optional (per user per day) |
+| Key | Value |
+|---|---|
+| `HF_TOKEN` | your `hf_...` token |
+| `BACKEND_SHARED_SECRET` | the random text from step 2 |
 
-Keep your existing `GOOGLE_API_KEY`, `GROQ_API_KEY`, `LLM_PROVIDER`, `CORS_ORIGINS`.
-Save → Render redeploys by itself.
+That's all. Keep your existing `GOOGLE_API_KEY`, `GROQ_API_KEY`, `LLM_PROVIDER`, `CORS_ORIGINS`. Save → Render redeploys by itself.
 
 ## 4. Vercel (website) → Project → Settings → Environment Variables
 
 | Key | Value |
 |---|---|
-| `BACKEND_SHARED_SECRET` | the same random value as on Render |
+| `BACKEND_SHARED_SECRET` | the **same** random text as on Render |
 
 Do **not** add `HF_TOKEN` to Vercel. Redeploy after saving.
 
-## What each feature does
+## What users get (they pick the model in the app)
 
-| `HF_FEATURES` item | What it switches on | Default model (provider) |
-|---|---|---|
-| `image` | Promo studio: product photos | `Qwen/Qwen-Image` (fal-ai); users can also pick `FLUX.1-schnell` (faster) |
-| `video` | Promo studio: short promo video | `Wan-AI/Wan2.2-TI2V-5B` (fal-ai) |
-| `embeddings` | Chat finds the right catalog/FAQ/scheme records, even for Hindi or Hinglish questions | `BAAI/bge-m3` (hf-inference) |
-| `agent` | Chat uses tools (catalog search, daily stock estimate) | `deepseek-ai/DeepSeek-V4.1-Flash` (auto) |
-| `chat` | Lets `CHAT_PROVIDER=huggingface` use a Hugging Face model for everyday chat | `openai/gpt-oss-120b` (auto) |
+**Chat** (model menu next to the chat title): Auto, Gemini, Groq, and these Hugging Face models:
+DeepSeek-V4.1-Flash, gpt-oss-120b, GLM-5.3, Kimi-K3.1-Pro, Qwen3.8-27B, Gemma-4-31B, Llama-3.3-70B.
+Auto uses Gemini first, then Groq, as before.
 
-Without any of these, the app works as before (Gemini, then Groq). Chat sources and streaming work even without Hugging Face.
-Provider support for every default was checked on Hugging Face's live model pages on 1 Dec 2026.
+**Promo studio** (Home → Promo studio, or the sidebar):
+- Images: Qwen-Image, FLUX.1-schnell (fastest), FLUX.1-dev, Z-Image-Turbo, Krea-2-Turbo, Stable Diffusion XL
+- Video: Wan2.2-TI2V-5B, Wan2.1-T2V-1.3B, LongCat-Video
 
-## Changing models (optional, Render)
+**Behind the scenes:** search over catalog, schemes, licences and FAQs (bge-m3, works with Hindi/Hinglish), and
+chat tools (catalog search, daily stock estimate) on a Hugging Face model when the user picks one or uses Auto.
 
-Write `org/model` or `org/model:provider` (`auto` lets Hugging Face choose):
+Every model above was checked as available from a provider on Hugging Face on 1 Dec 2026.
 
-```
-HF_AGENT_MODEL=zai-org/GLM-5.3
-HF_CHAT_MODEL=meta-llama/Llama-3.3-70B-Instruct
-HF_IMAGE_MODELS=Qwen/Qwen-Image:fal-ai,black-forest-labs/FLUX.1-dev:fal-ai
-HF_VIDEO_MODEL=Wan-AI/Wan2.1-T2V-1.3B:fal-ai
-HF_EMBEDDING_MODEL=Qwen/Qwen3-Embedding-0.6B:deepinfra
-```
+## Optional settings (Render)
 
-Before switching, check the model page on huggingface.co shows the provider as available ("Inference Providers").
+| Key | What it does |
+|---|---|
+| `HF_FEATURES` | Limit features, e.g. `image,embeddings`. `none` turns all Hugging Face features off. Empty = all on. |
+| `HF_DAILY_IMAGE_LIMIT` / `HF_DAILY_VIDEO_LIMIT` | Per user per day (default 20 images, 3 videos) |
+| `CHAT_PROVIDER` | `huggingface` makes Auto try `HF_CHAT_MODEL` before Gemini (default `gemini`) |
+| `HF_CHAT_MODELS`, `HF_IMAGE_MODELS`, `HF_VIDEO_MODELS` | Replace a model list, comma-separated, `org/model` or `org/model:provider` |
+| `HF_AGENT_MODEL`, `HF_EMBEDDING_MODEL` | Models used for chat tools (Auto) and for search |
+
+Before adding a model, check its page on huggingface.co lists it under "Inference Providers".
 
 ## Check it works
 
 - `https://<your-render-url>/health` → `"huggingface": [...]` lists the features that are on (never the token).
-- In the app: Home → **Promo studio**. If it says "not switched on", recheck `HF_FEATURES` and `BACKEND_SHARED_SECRET` on both sides.
+- In the app: Home → **Promo studio**. If it says "not switched on", recheck `HF_TOKEN`, and that `BACKEND_SHARED_SECRET` is identical on Render and Vercel.
+- In the chat, the model menu shows a "Hugging Face" group once it is set up.
 
 ## Costs and limits
 

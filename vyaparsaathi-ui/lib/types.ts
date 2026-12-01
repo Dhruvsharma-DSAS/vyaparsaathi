@@ -10,7 +10,7 @@ export type ExploreTab = "market" | "time";
 
 /** Something the advisor suggests doing next, shown as a button under its reply. */
 export type ChatAction =
-  | { type: "open"; screen: "explore" | "money" | "plan" | "pitch" | "advisor" | "home"; label: string }
+  | { type: "open"; screen: "explore" | "money" | "plan" | "pitch" | "studio" | "advisor" | "home"; label: string }
   | { type: "map"; label: string }
   | { type: "link"; label: string; url: string };
 
@@ -24,6 +24,8 @@ export type NearbySummary = {
 
 /** A record the answer came from (catalog, scheme, licence or FAQ). */
 export type ChatSource = { id: string; kind: "product" | "scheme" | "licence" | "faq"; title: string; excerpt: string; url: string | null };
+/** "auto", Gemini, Groq, or "hf:<model id>" for a Hugging Face chat model offered by the server. */
+export type ChatProvider = "auto" | "gemini" | "groq" | `hf:${string}`;
 
 export type ChatMessage = {
   role: "ai" | "user";
@@ -37,6 +39,9 @@ export type ChatMessage = {
   streaming?: boolean;
   /** A "your area" card instead of plain text. */
   nearby?: NearbySummary;
+  language?: Language;
+  translations?: Partial<Record<Language, string>>;
+  rateLimited?: boolean;
   /** Set on an AI bubble that reports a failed request; it is not sent back to the API as history. */
   failed?: boolean;
 };
@@ -197,6 +202,7 @@ export type ChatResponse = {
   updated_state: VyaparState;
   response_text: string;
   actions?: ChatAction[];
+  provider?: Exclude<ChatProvider, "auto"> | null;
 };
 
 export type MarketSample = {

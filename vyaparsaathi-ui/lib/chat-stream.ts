@@ -1,10 +1,10 @@
-import type { ChatAction, ChatMessage, ChatSource, VyaparState } from "./types";
+import type { ChatAction, ChatMessage, ChatProvider, ChatSource, VyaparState } from "./types";
 
 export type StreamEvent =
   | { type: "meta"; route: "general" | "knowledge" | "stock"; language: string; provider: string }
   | { type: "delta"; text: string }
   | { type: "sources"; sources: ChatSource[]; tools: string[] }
-  | { type: "done"; updated_state: VyaparState; response_text: string; actions?: ChatAction[] }
+  | { type: "done"; updated_state: VyaparState; response_text: string; actions?: ChatAction[]; provider?: string | null }
   | { type: "error"; code: string; message: string; retryable: boolean };
 
 /** Splits Server-Sent Events text into parsed events; returns them and the unfinished remainder. */
@@ -28,7 +28,7 @@ export class StreamUnavailable extends Error {}
 
 /** POST /api/chat-stream through the site's proxy and report each event as it arrives. */
 export async function streamChat(
-  body: { state: VyaparState; message: string; chat_history: Array<Pick<ChatMessage, "role" | "text" | "time">>; context?: string },
+  body: { state: VyaparState; message: string; chat_history: Array<Pick<ChatMessage, "role" | "text" | "time">>; provider?: ChatProvider; context?: string },
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
 ) {

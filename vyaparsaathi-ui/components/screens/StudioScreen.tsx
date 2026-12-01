@@ -15,7 +15,7 @@ type Job = {
 type Status = {
   configured: boolean; signed_in: boolean;
   features: Record<"chat" | "agent" | "image" | "video" | "embeddings", boolean>;
-  models: { image: Array<{ id: string; label: string }>; video: string };
+  models: { image: Array<{ id: string; label: string }>; video: Array<{ id: string; label: string }> };
 };
 
 const base = "/api/backend";
@@ -39,6 +39,7 @@ export function StudioScreen() {
   const [kind, setKind] = useState<Kind>("image");
   const [prompt, setPrompt] = useState("");
   const [model, setModel] = useState("");
+  const [videoModel, setVideoModel] = useState("");
   const [aspect, setAspect] = useState<"square" | "portrait" | "landscape">("square");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export function StudioScreen() {
       setStatus(data);
       setLoaded(true);
       setModel((value) => value || data.models.image[0]?.id || "");
+      setVideoModel((value) => value || data.models.video[0]?.id || "");
       if (!data.features.image && data.features.video) setKind("video");
       // Bring back recent and in-progress jobs, so a refresh never means submitting again.
       if (data.features.image || data.features.video) {
@@ -93,7 +95,7 @@ export function StudioScreen() {
     if (prompt.trim().length < 3 || busy) return;
     setError(""); setNote(""); setBusy(true);
     try {
-      const body = kind === "image" ? { prompt: prompt.trim(), model, aspect } : { prompt: prompt.trim() };
+      const body = kind === "image" ? { prompt: prompt.trim(), model, aspect } : { prompt: prompt.trim(), model: videoModel };
       const result = await call<{ job: Job; reused: boolean }>(`/api/hf/${kind}`, { method: "POST", body: JSON.stringify(body) });
       upsert(result.job);
       setCurrent(result.job.id);
@@ -176,6 +178,13 @@ export function StudioScreen() {
                   </div>
                 </div>
               </div>
+            )}
+            {kind === "video" && status && (
+              <label className="block text-xs font-semibold text-muted">{x.styleLabel}
+                <select value={videoModel} onChange={(event) => setVideoModel(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink">
+                  {status.models.video.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </select>
+              </label>
             )}
             {kind === "video" && <p className="text-xs text-muted">{x.videoWait}</p>}
             {error && <Notice tone="bad">{error}</Notice>}

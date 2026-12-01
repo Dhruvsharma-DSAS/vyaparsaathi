@@ -15,9 +15,11 @@ router = APIRouter()
 
 class StreamChatRequest(BaseModel):
     state: VyaparState
-    message: str = Field(min_length=1, max_length=2000)
-    chat_history: list = []
+    message: str = Field(min_length=1, max_length=3000)
+    chat_history: list = Field(default_factory=list, max_length=40)
     context: str | None = Field(default=None, max_length=1500)
+    provider: str = Field(default="auto", max_length=140)
+    city_context: dict | None = None
 
 
 class ImageRequest(BaseModel):
@@ -28,6 +30,7 @@ class ImageRequest(BaseModel):
 
 class VideoRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=400)
+    model: str | None = Field(default=None, max_length=120)
 
 
 class SearchRequest(BaseModel):
@@ -53,7 +56,8 @@ async def chat_stream_endpoint(req: StreamChatRequest, request: Request):
     user_id = auth.current_user(request)  # None is allowed: general chat works as before; tools need a user
 
     async def events():
-        async for event in stream_chat(req.state, req.message, req.chat_history, req.context, user_id):
+        history = [item for item in req.chat_history if isinstance(item, dict)][-10:]
+        async for event in stream_chat(req.state, req.message, history, req.context, user_id, req.provider, req.city_context):
             yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
@@ -88,7 +92,10 @@ async def create_image(req: ImageRequest, user_id: str = Depends(auth.require_us
 @router.post("/api/hf/video")
 async def create_video(req: VideoRequest, user_id: str = Depends(auth.require_user)):
     _require_feature("video")
-    choice = config.video_model()
+    choices = {choice.model: choice for choice in config.video_models()}
+    if req.model and req.model not in choices:
+        _fail(400, "bad_model", "This video model is not offered.")
+    choice = choices.get(req.model or "") or config.video_model()
     params = {"prompt": req.prompt.strip(), "model": choice.model}
     return _submit(user_id, "video", params, lambda: client.generate_video(params["prompt"], choice), "video/mp4")
 
@@ -135,7 +142,7 @@ async def retry_job(job_id: str, user_id: str = Depends(auth.require_user)):
         work = lambda: client.generate_image(params["prompt"], choice, params.get("aspect", "square"))  # noqa: E731
         media = "image/png"
     else:
-        choice = config.video_model()
+        choice = next((item for item in config.video_models() if item.model == params["model"]), config.video_model())
         work = lambda: client.generate_video(params["prompt"], choice)  # noqa: E731
         media = "video/mp4"
     jobs.store.start(job, work, media)

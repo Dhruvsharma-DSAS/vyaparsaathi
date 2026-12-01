@@ -1,6 +1,8 @@
+import { clearTimeout, setTimeout } from "node:timers";
 import { NextResponse, type NextRequest } from "next/server";
 import { signBackendUser } from "@/lib/auth/backend-signature";
 import { currentUser } from "@/lib/auth/session";
+import { getAdvisorCityContext } from "@/lib/map/advisor-context";
 import { isAllowedPath } from "@/lib/proxy-path";
 
 /**
@@ -25,6 +27,29 @@ function upstreamBase() {
   return base.replace(/\/+$/, "");
 }
 
+async function chatBody(raw: string) {
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) return raw;
+  let cancelTimeout: (() => void) | undefined;
+  try {
+    const context = await Promise.race([
+      getAdvisorCityContext(input).catch(() => undefined),
+      new Promise<undefined>((resolve) => {
+        const timer = setTimeout(() => resolve(undefined), 2000);
+        cancelTimeout = () => clearTimeout(timer);
+      }),
+    ]);
+    return JSON.stringify({ ...input, city_context: context ?? { unavailable: true } });
+  } finally {
+    cancelTimeout?.();
+  }
+}
+
 async function forward(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
   if (!isAllowedPath(path)) return NextResponse.json({ detail: "Not found" }, { status: 404 });
@@ -34,6 +59,11 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
   const secret = process.env.BACKEND_SHARED_SECRET;
   const user = secret ? await currentUser().catch(() => null) : null;
   try {
+    const raw = hasBody ? await request.text() : undefined;
+    const chatPath = path.join("/");
+    const body = raw !== undefined && request.method === "POST" && (chatPath === "api/chat-loop" || chatPath === "api/chat-stream")
+      ? await chatBody(raw)
+      : raw;
     const upstream = await fetch(target, {
       method: request.method,
       headers: {
@@ -41,7 +71,7 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
         ...(hasBody ? { "content-type": request.headers.get("content-type") ?? "application/json" } : {}),
         ...(user && secret ? { "x-vs-user": signBackendUser(user.id, secret) } : {}),
       },
-      body: hasBody ? await request.text() : undefined,
+      body,
       cache: "no-store",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
